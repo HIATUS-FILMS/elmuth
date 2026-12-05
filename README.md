@@ -20,7 +20,7 @@ Elmuth aims to manage a television playout system capable of scheduling a broadc
 
 Originally conceived for a French WebTV project, the project aims to follow a roadmap that will enable it to serve a wider variety of projects while making the technology accessible to as many people as possible.
 
-![Screenshot](https://github.com/user-attachments/assets/f8a30aa8-3277-4d82-be4a-701ee87e83ee)
+![Screenshot](https://github.com/user-attachments/assets/80ca8b56-69f5-4de2-945d-c7da5bc48ff0)
 
 ## What is the current status of elmuth's development?
 
