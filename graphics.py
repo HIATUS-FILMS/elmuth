@@ -1,5 +1,6 @@
 # This manages the graphics data of elmuth: layers, compositions and the logo of ffplayout
 
+import json
 import os
 import sqlite3
 
@@ -318,6 +319,30 @@ def graphics_load():
     return default
 
 
+def get_live_layer_ids():  # ids of the layers stored in ffplayout, None if it does not answer
+    url = f"{readaddress()}/api/graphics/{readid()}"
+    try:
+        response = requests.get(url, headers=ffheaders(), timeout=5)
+        if response.status_code == 200 and isinstance(response.json(), dict):
+            layers = response.json().get("layers", [])
+            return {str(layer.get("layer")) for layer in layers if isinstance(layer, dict)}
+    except Exception as e:
+        console_log("ERROR", f"Unable to read the graphics : {e}")
+    return None
+
+
+def clear_layers(layer_ids):  # clears the layers that ffplayout stores, True if all of them are cleared
+    live_ids = get_live_layer_ids()
+    if live_ids is None:
+        return False
+
+    all_cleared = True
+    for layer_id in layer_ids:
+        if str(layer_id) in live_ids:
+            all_cleared = graphics_send("clear", layer_id) and all_cleared
+    return all_cleared
+
+
 def graphics_send(action, layer_id=None, name="", settings=None):
     headers = ffheaders()
     url = f"{readaddress()}/api/graphics/{readid()}"
@@ -581,8 +606,12 @@ def graphics_register(app):
         is_duplicate = request.form.get("duplicate") == "true"
 
         if action == "clear_all":
-            draft["layers"] = []
-            save_draft_and_comp(draft, True)
+            if clear_layers([layer.get("layer") for layer in layers]):
+                draft["layers"] = []
+                save_draft_and_comp(draft, True)
+            else:
+                draft["error"] = "Could not clear the layers on ffplayout"
+                session.modified = True
             return layers_response(draft)
 
         layer_index = None
@@ -625,8 +654,12 @@ def graphics_register(app):
             return layers_response(draft)
 
         if action == "clear" and layer_index is not None:
-            layers.pop(layer_index)
-            save_draft_and_comp(draft, True)
+            if clear_layers([layers[layer_index].get("layer")]):
+                layers.pop(layer_index)
+                save_draft_and_comp(draft, True)
+            else:
+                draft["error"] = "Could not clear the layer on ffplayout"
+                session.modified = True
             return layers_response(draft)
 
         if action == "visibility" and layer_index is not None:
@@ -923,6 +956,30 @@ def graphics_register(app):
         new_comps = [c for c in compositions if c.get("id") != comp_id]
         if len(new_comps) == len(compositions) or len(new_comps) == 0:
             return render_comps_tab(get_logo_status(), compositions, active_id)
+
+        # layer ids are shared between compositions, so an id still on air
+        # for another composition is kept
+        removed = next(c for c in compositions if c.get("id") == comp_id)
+        on_air_ids = {
+            str(layer.get("layer"))
+            for comp in new_comps
+            if comp.get("running")
+            for layer in comp.get("layers", [])
+            if layer.get("running")
+        }
+        to_clear = [
+            layer.get("layer")
+            for layer in removed.get("layers", [])
+            if str(layer.get("layer")) not in on_air_ids
+        ]
+        if not clear_layers(to_clear):
+            response = make_response(
+                render_comps_tab(get_logo_status(), compositions, active_id)
+            )
+            response.headers["HX-Trigger"] = json.dumps(
+                {"toast": "Could not clear the layers on ffplayout"}
+            )
+            return response
 
         session["graphics_compositions"] = new_comps
         if active_id == comp_id:
