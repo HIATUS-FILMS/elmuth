@@ -11,6 +11,7 @@ from bcolors import bcolors  # used for console messages color
 default_config = {
     "server": {
         "port": "8080",
+        "debug": "false",
     },
     "ffplayout": {
         "base_url": "http://192.168.1.X:8787",  # Change this with your server IP

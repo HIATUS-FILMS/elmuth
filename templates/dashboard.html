@@ -16,7 +16,7 @@
                 <div class="bg-black rounded-2xl flex-1 w-full justify-center px-1 py-1">
                     <p id="playlist-remaining"
                        style="font-family: 'Bitcount Single', sans-serif"
-                       class="text-center text-green-500 text-[26px] drop-shadow-xl drop-shadow-green-500/50">00:00:00:00</p>
+                       class="text-center text-emerald-500 text-[26px] drop-shadow-xl drop-shadow-emerald-500/50">00:00:00:00</p>
                 </div>
             </div>
         </div>
@@ -33,62 +33,94 @@
                 </div>
             </section>
             <section class="col-span-6 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col max-h-fit">
-                <div class="flex items-center gap-2">
-                    <p id="media-title"></p>
-                    <p id="media-duration"></p>
+                <div class="flex items-center gap-4 mb-2">
+                    <p id="media-title" 
+                       hx-get="/dashboard/status/current_media" 
+                       hx-trigger="load, every 2s" 
+                       hx-swap="innerHTML" 
+                       class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                       Loading...
+                    </p>
+                    <p id="media-duration" 
+                       hx-get="/dashboard/status/current_duration" 
+                       hx-trigger="load, every 2s" 
+                       hx-swap="innerHTML" 
+                       class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                       00:00
+                    </p>
                 </div>
-                <div class="bg-black aspect-video rounded-xl border border-zinc-800 relative overflow-hidden w-full flex items-center justify-center">
-                    <video id="hls-video"
-                           controls
-                           autoplay
-                           muted
-                           class="w-full h-full object-contain">
-                    </video>
-                    <script>
-                document.addEventListener('DOMContentLoaded', function() {
-                    var video = document.getElementById('hls-video');
-                    var videoSrc = 'http://127.0.0.1:8787/public/1/live/stream.m3u8';
+                
+                <div class="flex gap-4 w-full">
                     
-                    if (Hls.isSupported()) {
-                        var hls = new Hls();
-                        hls.loadSource(videoSrc);
-                        hls.attachMedia(video);
-                        hls.on(Hls.Events.MANIFEST_PARSED, function() {
-                            video.play().catch(err => console.log("Autoplay :", err));
-                        });
-                        hls.on(Hls.Events.ERROR, function(event, data) {
-                            console.error("Error HLS.js :", data);
-                        });
-                    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                        video.src = videoSrc;
-                        video.addEventListener('loadedmetadata', function() {
-                            video.play();
-                        });
-                    }
-                });
-                    </script>
+                    <div class="flex-1 min-w-0 bg-black aspect-video rounded-xl border border-zinc-800 relative overflow-hidden flex items-center justify-center">
+                        <video id="video-player" controls autoplay muted></video>
+                        <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+                        <script>
+                            const video = document.getElementById('video-player');
+                            const streamUrl = "/stream/public/1/live/stream.m3u8"; 
+
+                            if (Hls.isSupported()) {
+                                const hls = new Hls({
+                                    liveSyncDurationCount: 1,
+                                    liveMaxLatencyDurationCount: 5,
+                                    maxBufferLength: 10,
+                                    liveDurationInfinity: true,
+                                    enableWorker: true
+                                });
+                                
+                                hls.loadSource(streamUrl);
+                                hls.attachMedia(video);
+
+                                hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                                    video.play();
+                                    if (hls.liveSyncPosition) {
+                                        video.currentTime = hls.liveSyncPosition;
+                                    }
+                                });
+                            }
+                        </script>
+                    </div>
+
+                    <div class="flex gap-2 h-full relative" hx-ext="sse" sse-connect="/dashboard/sse">
+                        
+                        <div sse-swap="vumeter" class="w-4 h-full shrink-0">
+                            <div class="w-full h-full bg-zinc-950 border border-zinc-800 rounded-lg"></div>
+                        </div>
+
+                        <div class="w-6 h-full relative text-[9px] font-mono text-zinc-500 pointer-events-none">
+                            <span class="absolute left-0" style="bottom: 100%; transform: translateY(50%);">0</span>
+                            <span class="absolute left-0" style="bottom: 90%; transform: translateY(50%);">-6</span>
+                            <span class="absolute left-0" style="bottom: 80%; transform: translateY(50%);">-12</span>
+                            <span class="absolute left-0" style="bottom: 70%; transform: translateY(50%);">-18</span>
+                            <span class="absolute left-0" style="bottom: 60%; transform: translateY(50%);">-24</span>
+                            <span class="absolute left-0" style="bottom: 50%; transform: translateY(50%);">-30</span>
+                            <span class="absolute left-0" style="bottom: 33%; transform: translateY(50%);">-40</span>
+                            <span class="absolute left-0" style="bottom: 0%; transform: translateY(50%);">-60</span>
+                        </div>
+
+                    </div>
+
                 </div>
+                
                 <div class="mt-4 space-y-2 bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4">
                     <div class="flex justify-center text-xs text-zinc-500">
                         <div class="flex gap-3 text-zinc-400">
-                            <button hx-get="/dashboard/prev"
-                                    hx-swap="none"
-                                    class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⏮︎</button>
-                            <button hx-get="/dashboard/play"
-                                    hx-swap="none"
-                                    class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⯈︎</button>
-                            <button hx-get="/dashboard/stop"
-                                    hx-swap="none"
-                                    class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⏹︎</button>
-                            <button hx-get="/dashboard/next"
-                                    hx-swap="none"
-                                    class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⏭︎</button>
+                            <button hx-get="/dashboard/prev" hx-swap="none" class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⏮︎</button>
+                            <button hx-get="/dashboard/play" hx-swap="none" class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⯈︎</button>
+                            <button hx-get="/dashboard/stop" hx-swap="none" class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⏹︎</button>
+                            <button hx-get="/dashboard/next" hx-swap="none" class="bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-bold py-2 px-4 rounded-lg">⏭︎</button>
                         </div>
                     </div>
                     <div>{% include "modules/progress.html" %}</div>
                     <div class="flex justify-between text-xs text-zinc-500">
                         {% include "modules/elapsed_current.html" %}
-                        <span id="media-remaining">Remaining time : 00:00</span>
+                        <span id="media-remaining" 
+                              hx-get="/dashboard/status/current_remaining" 
+                              hx-trigger="load, every 1s" 
+                              hx-swap="innerHTML"
+                              class="text-[10px] text-zinc-500">
+                            Remaining time : 00:00
+                        </span>
                     </div>
                 </div>
             </section>
@@ -116,19 +148,17 @@
                                 <label for="message"
                                        class="block mb-1 text-sm font-medium text-heading">Font size</label>
                                 <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button" 
+                                    <button type="button"
                                             onclick="this.nextElementSibling.stepDown()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         −
                                     </button>
-
                                     <input id="font-size"
-                                        name="font_size"
-                                        type="number"
-                                        value="24"
-                                        class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-
-                                    <button type="button" 
+                                           name="font_size"
+                                           type="number"
+                                           value="24"
+                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button"
                                             onclick="this.previousElementSibling.stepUp()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         +
@@ -167,19 +197,18 @@
                             <div class="w-1/2">
                                 <label for="message" class="block mb-1 text-sm font-medium text-heading">Speed</label>
                                 <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button" 
+                                    <button type="button"
                                             onclick="this.nextElementSibling.stepDown()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         −
                                     </button>
-
                                     <input id="speed"
-                                        name="speed"
-                                        type="number"
-                                        value="100"
-                                        class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-
-                                    <button type="button" 
+                                           name="speed"
+                                           type="number"
+                                           value="100"
+                                           step="0.1"
+                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button"
                                             onclick="this.previousElementSibling.stepUp()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         +
@@ -201,19 +230,18 @@
                                 <label for="message"
                                        class="block mb-1 text-sm font-medium text-heading">Text opacity</label>
                                 <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button" 
+                                    <button type="button"
                                             onclick="this.nextElementSibling.stepDown()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         −
                                     </button>
-
                                     <input id="txt-opacity"
-                                        name="txt_opacity"
-                                        type="number"
-                                        value="1"
-                                        class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-
-                                    <button type="button" 
+                                           name="txt_opacity"
+                                           type="number"
+                                           value="1"
+                                           step="0.1"
+                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button"
                                             onclick="this.previousElementSibling.stepUp()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         +
@@ -235,19 +263,18 @@
                                 <label for="message"
                                        class="block mb-1 text-sm font-medium text-heading">Background opacity</label>
                                 <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button" 
+                                    <button type="button"
                                             onclick="this.nextElementSibling.stepDown()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         −
                                     </button>
-
                                     <input id="bg-opacity"
-                                        name="bg_opacity"
-                                        type="number"
-                                        value="0.8"
-                                        class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-
-                                    <button type="button" 
+                                           name="bg_opacity"
+                                           type="number"
+                                           value="0.8"
+                                           step="0.1"
+                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button"
                                             onclick="this.previousElementSibling.stepUp()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         +
@@ -259,19 +286,18 @@
                             <div class="w-1/2">
                                 <label for="message" class="block mb-1 text-sm font-medium text-heading">Border</label>
                                 <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button" 
+                                    <button type="button"
                                             onclick="this.nextElementSibling.stepDown()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         −
                                     </button>
-
                                     <input id="border"
-                                        name="border"
-                                        type="number"
-                                        value="4"
-                                        class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-
-                                    <button type="button" 
+                                           name="border"
+                                           type="number"
+                                           value="4"
+                                           step="0.1"
+                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button"
                                             onclick="this.previousElementSibling.stepUp()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         +
@@ -281,19 +307,18 @@
                             <div class="w-1/2">
                                 <label for="message" class="block mb-1 text-sm font-medium text-heading">Spacing</label>
                                 <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button" 
+                                    <button type="button"
                                             onclick="this.nextElementSibling.stepDown()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         −
                                     </button>
-
                                     <input id="spacing"
-                                        name="spacing"
-                                        type="number"
-                                        value="4"
-                                        class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-
-                                    <button type="button" 
+                                           name="spacing"
+                                           type="number"
+                                           value="4"
+                                           step="0.1"
+                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button"
                                             onclick="this.previousElementSibling.stepUp()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         +
@@ -306,19 +331,18 @@
                                 <label for="message"
                                        class="block mb-1 text-sm font-medium text-heading">Repetition</label>
                                 <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button" 
+                                    <button type="button"
                                             onclick="this.nextElementSibling.stepDown()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         −
                                     </button>
-
                                     <input id="repeat"
-                                        name="repeat"
-                                        type="number"
-                                        value="-1"
-                                        class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-
-                                    <button type="button" 
+                                           name="repeat"
+                                           type="number"
+                                           value="-1"
+                                           step="1"
+                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button"
                                             onclick="this.previousElementSibling.stepUp()"
                                             class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
                                         +
@@ -366,5 +390,4 @@ document.getElementById('repeat').value = '-1';
 
     </script>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 {% endblock %}

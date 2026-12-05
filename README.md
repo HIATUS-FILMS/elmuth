@@ -81,7 +81,7 @@ elmuth uses the following third party libraries :
 - [x] Playlist editor
 - [x] Playout control
 - [x] Settings section **(⚠️ Use with caution)**
-- [ ] Graphics section (Upstream ffplayout 2.8.0)
+- [x] Graphics section **(⚠️ Use with caution / Work in progress)**
 - [x] Media asset management
 
 ### ffplayout

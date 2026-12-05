@@ -1,0 +1,256 @@
+<div class="flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+                Layers - {{ graphics.layers | length }}/{{ max_layers }}
+            </p>
+            {% if graphics.dirty %}
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                    Draft
+                </span>
+            {% endif %}
+        </div>
+    </div>
+    {% if graphics.error %}
+        <div class="text-[10px] text-red-400 bg-red-950/40 border border-red-900/50 rounded-lg px-2 py-1.5">
+            {{ graphics.error }}
+        </div>
+    {% endif %}
+    {% for layer in graphics.layers %}
+        {% set layer_x = layer.settings.position_x or 0 %}
+        {% set layer_y = layer.settings.position_y or 0 %}
+        {% set is_right = (layer_x | int) >= (graphics.canvas.width / 2) %}
+        {% set is_bottom = (layer_y | int) >= (graphics.canvas.height / 2) %}
+        {% set layer_height = layer.settings.height or graphics.canvas.height %}
+        {% set layer_opacity = layer.settings.opacity if layer.settings.opacity is defined and layer.settings.opacity is not none else 1 %}
+        {% set layer_z = layer.settings.z_index if layer.settings.z_index is defined and layer.settings.z_index is not none else 1 %}
+        {% set layer_source = layer.settings.source or 'no source' %}
+        {% set is_visible = layer.visible if layer.visible is defined else True %}
+        <form id="layer-form-{{ layer.layer }}"
+              hx-post="/graphics/action"
+              hx-target="#graphics-layers-panel"
+              hx-swap="innerHTML"
+              class="bg-zinc-900 border {% if is_visible %}border-zinc-800/80{% else %}border-amber-900/50 opacity-75{% endif %} rounded-2xl p-4 flex flex-col gap-3 transition group [color-scheme:dark]">
+            <input type="hidden" name="layer" value="{{ layer.layer }}">
+            <input type="hidden" name="height" value="{{ layer_height }}">
+            <input type="hidden" name="z_index" value="{{ layer_z }}">
+            <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-col overflow-hidden">
+                    <input name="name"
+                           value="{{ layer.name or ('Layer ' ~ layer.layer) }}"
+                           class="bg-transparent text-xs font-medium text-zinc-200 focus:outline-none focus:border-b focus:border-zinc-600 truncate">
+                    <p class="text-[10px] text-zinc-500 truncate" title="{{ layer_source }}">
+                        {{ layer_source.split("/")[-1] }}
+                    </p>
+                    {% if layer.error %}
+                        <p class="text-[10px] text-red-400 truncate">{{ layer.error }}</p>
+                    {% endif %}
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="submit"
+                            hx-vals='{"action": "take", "duplicate": "true"}'
+                            title="Duplicate"
+                            class="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5"
+                             xmlns="http://www.w3.org/2000/svg"
+                             fill="none"
+                             viewBox="0 0 24 24"
+                             stroke="currentColor"
+                             stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                    </button>
+                    <button type="submit"
+                            hx-vals='{"action": "visibility"}'
+                            title="{{ 'Hide' if is_visible else 'Show' }}"
+                            class="w-7 h-7 rounded-lg border hover:bg-zinc-700 flex items-center justify-center transition cursor-pointer {% if is_visible %}bg-zinc-800 border-zinc-700 text-white{% else %}bg-amber-950/50 border-amber-900/50 text-amber-400{% endif %}">
+                        {% if is_visible %}
+                            <svg class="w-3.5 h-3.5"
+                                 xmlns="http://www.w3.org/2000/svg"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                            </svg>
+                        {% else %}
+                            <svg class="w-3.5 h-3.5"
+                                 xmlns="http://www.w3.org/2000/svg"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" />
+                            </svg>
+                        {% endif %}
+                    </button>
+                    <button hx-post="/graphics/action"
+                            hx-vals='{"action": "clear", "layer": "{{ layer.layer }}"}'
+                            hx-target="#graphics-layers-panel"
+                            hx-swap="innerHTML"
+                            hx-confirm="Remove this layer from draft?"
+                            title="Delete"
+                            class="w-7 h-7 rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 flex items-center justify-center transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5"
+                             xmlns="http://www.w3.org/2000/svg"
+                             fill="none"
+                             viewBox="0 0 24 24"
+                             stroke="currentColor"
+                             stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                    <div class="grid grid-cols-2 gap-0.5 ml-1">
+                        <button type="button"
+                                onclick="setPreset({{ layer.layer }}, 'tl', {{ graphics.canvas.width }}, {{ graphics.canvas.height }})"
+                                title="Top Left"
+                                class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if not is_right and not is_bottom %}bg-blue-600/50 border-blue-400 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                            <svg class="w-2.5 h-2.5"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round">
+                                <path d="M4 4 L20 4 M4 4 L4 20" stroke-dasharray="2 3" />
+                                <rect x="6" y="6" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                            </svg>
+                        </button>
+                        <button type="button"
+                                onclick="setPreset({{ layer.layer }}, 'tr', {{ graphics.canvas.width }}, {{ graphics.canvas.height }})"
+                                title="Top Right"
+                                class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if is_right and not is_bottom %}bg-blue-600/50 border-blue-400 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                            <svg class="w-2.5 h-2.5"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round">
+                                <path d="M4 4 L20 4 M20 4 L20 20" stroke-dasharray="2 3" />
+                                <rect x="13" y="6" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                            </svg>
+                        </button>
+                        <button type="button"
+                                onclick="setPreset({{ layer.layer }}, 'bl', {{ graphics.canvas.width }}, {{ graphics.canvas.height }})"
+                                title="Bottom Left"
+                                class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if not is_right and is_bottom %}bg-blue-600/50 border-blue-400 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                            <svg class="w-2.5 h-2.5"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round">
+                                <path d="M4 20 L20 20 M4 4 L4 20" stroke-dasharray="2 3" />
+                                <rect x="6" y="13" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                            </svg>
+                        </button>
+                        <button type="button"
+                                onclick="setPreset({{ layer.layer }}, 'br', {{ graphics.canvas.width }}, {{ graphics.canvas.height }})"
+                                title="Bottom Right"
+                                class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if is_right and is_bottom %}bg-blue-600/50 border-blue-400 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                            <svg class="w-2.5 h-2.5"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="2"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round">
+                                <path d="M4 20 L20 20 M20 4 L20 20" stroke-dasharray="2 3" />
+                                <rect x="13" y="13" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-medium text-heading">Position X</label>
+                    <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                        <button type="button"
+                                onclick="this.nextElementSibling.stepDown()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                        <input name="position_x"
+                               value="{{ layer_x }}"
+                               type="number"
+                               class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                        <button type="button"
+                                onclick="this.previousElementSibling.stepUp()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                    </div>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-medium text-heading">Position Y</label>
+                    <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                        <button type="button"
+                                onclick="this.nextElementSibling.stepDown()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                        <input name="position_y"
+                               value="{{ layer_y }}"
+                               type="number"
+                               class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                        <button type="button"
+                                onclick="this.previousElementSibling.stepUp()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                    </div>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-medium text-heading">Size (W)</label>
+                    <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                        <button type="button"
+                                onclick="this.nextElementSibling.stepDown()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                        <input name="width"
+                               value="{{ layer.settings.width or '' }}"
+                               step="1"
+                               type="number"
+                               placeholder="{{ graphics.canvas.width }}"
+                               class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                        <button type="button"
+                                onclick="this.previousElementSibling.stepUp()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                    </div>
+                </div>
+                <div class="min-w-0">
+                    <label class="block mb-1 text-xs font-medium text-heading">Opacity</label>
+                    <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                        <button type="button"
+                                onclick="this.nextElementSibling.stepDown()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                        <input name="opacity"
+                               value="{{ layer_opacity }}"
+                               step="0.01"
+                               min="0"
+                               max="1"
+                               type="number"
+                               class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                        <button type="button"
+                                onclick="this.previousElementSibling.stepUp()"
+                                class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                    </div>
+                </div>
+            </div>
+            <button type="submit"
+                    hx-vals='{"action": "update"}'
+                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
+                Apply
+            </button>
+        </form>
+    {% else %}
+        <div class="p-4 text-center text-zinc-600 text-xs border border-dashed border-zinc-800 rounded-xl">
+            No layer yet, add one from the Assets tab.
+        </div>
+    {% endfor %}
+    {% if graphics.layers %}
+        <button hx-post="/graphics/action"
+                hx-vals='{"action": "clear_all"}'
+                hx-target="#graphics-layers-panel"
+                hx-swap="innerHTML"
+                hx-confirm="Clear all layers from draft?"
+                class="flex bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer mt-2">
+            Clear all layers
+        </button>
+    {% endif %}
+</div>

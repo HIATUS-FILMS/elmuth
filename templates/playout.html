@@ -1,14 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
-    <!--
-Please, take time to read this !
-
-This part is currently under active development. As things stand, the playout module is not 100% operational
-and may cause bugs. This is the most complex part of elmuth, and its development will result in inconsistent performance as updates are released.
-
-I would like to remind you that you should wait AT LEAST until the alpha 1 version before actually
-testing elmuth, and wait until the final 1.0 release before using it in production.
--->
     <div class="bg-transparent text-zinc-100 h-full flex flex-col font-sans">
         {% include "modules/navbar.html" %}
         <div class="gap-1 p-1 flex mb-1">
@@ -25,7 +16,7 @@ testing elmuth, and wait until the final 1.0 release before using it in producti
                 <div class="bg-black rounded-2xl flex-1 w-full justify-center px-1 py-1">
                     <p id="playlist-remaining"
                        style="font-family: 'Bitcount Single', sans-serif"
-                       class="text-center text-green-500 text-[26px] drop-shadow-xl drop-shadow-green-500/50">00:00:00:00</p>
+                       class="text-center text-emerald-500 text-[26px] drop-shadow-xl drop-shadow-emerald-500/50">00:00:00:00</p>
                 </div>
             </div>
         </div>
@@ -172,7 +163,7 @@ testing elmuth, and wait until the final 1.0 release before using it in producti
                                 </svg>
                                 <span>Templates</span>
                             </button>
-                            <button class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
+                            <button class="cursor-not-allowed flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
                                 <svg class="fill-current w-4 h-4 mr-2"
                                      xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 24 24">
@@ -200,7 +191,6 @@ testing elmuth, and wait until the final 1.0 release before using it in producti
             </section>
         </main>
     </div>
-    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     <script>
 document.addEventListener("DOMContentLoaded", () => {
     const playlistTbody = document.querySelector("#playlist-container tbody");

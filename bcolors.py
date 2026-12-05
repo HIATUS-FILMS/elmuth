@@ -1,5 +1,7 @@
 # This is for command prompt colors
 
+import datetime
+
 # Source - https://stackoverflow.com/a/287944
 # Posted by joeld, modified by community. See post 'Timeline' for change history
 # Retrieved 2026-09-21, License - CC BY-SA 4.0
@@ -15,6 +17,19 @@ class bcolors:
     ENDC = "\033[0m"
     BOLD = "\033[1m"
     UNDERLINE = "\033[4m"
+
+
+def console_log(
+    level, message
+):  # prints "HH:MM:SS [LEVEL] message", level is INFO, WARN or ERROR
+    colors = {"INFO": bcolors.OKGREEN, "WARN": bcolors.WARNING, "ERROR": bcolors.FAIL}
+    print(
+        colors[level]
+        + datetime.datetime.now().strftime("%H:%M:%S")
+        + f" [{level}] "
+        + message
+        + bcolors.ENDC
+    )
 
 
 def bcol():

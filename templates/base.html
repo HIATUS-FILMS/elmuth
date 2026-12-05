@@ -5,7 +5,6 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <!--Tailwind CSS call-->
         <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-
         <title>elmuth Alpha v26.0</title>
         <link rel="icon" type="image/png" href="static/img/favicon.png" />
         <meta name="description"
@@ -21,8 +20,11 @@
     }
         </style>
         <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+        <script src="https://unpkg.com/htmx-ext-sse@2.2.1/sse.js"></script>
     </head>
     <body class="bg-zinc-950 text-zinc-100 h-screen overflow-hidden">
         {% block content %}{% endblock %} <!--jinja call for content-->
+        <div id="toast" class="pointer-events-none fixed bottom-4 right-4 z-50 rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 opacity-0 transition-opacity duration-200"></div>
+        <script src="{{ url_for('static', filename='js/script.js') }}"></script>
     </body>
 </html>

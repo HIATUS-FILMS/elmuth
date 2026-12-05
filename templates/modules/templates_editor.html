@@ -1,9 +1,22 @@
 <div id="template-editor-container"
      class="flex flex-col flex-1 overflow-y-auto">
-    <div class="gap-2 p-0 flex mb-1.5">
-        <div class="w-1/2">
-            <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">Template editor - {{ data.name if data else 'Select a template' }}</p>
-        </div>
+    <div class="mb-2">
+        {% if data %}
+            <input type="text"
+                   name="template_name"
+                   value="{{ data.name or 'Untitled' }}"
+                   hx-post="/templates/rename"
+                   hx-vals='{"template_key": "{{ current_key }}"}'
+                   hx-trigger="keyup[key=='Enter'], blur"
+                   hx-target="#template-editor-container"
+                   hx-swap="outerHTML"
+                   class="block w-full bg-transparent text-xs font-semibold text-zinc-400 uppercase tracking-wider truncate transition-colors hover:text-zinc-300 p-0 m-0 border-b border-transparent focus:outline-none focus:border-zinc-600 leading-none"
+                   title="Rename template">
+        {% else %}
+            <p class="block text-xs font-semibold text-zinc-400 uppercase tracking-wider p-0 m-0 leading-none">
+                Template editor - Select a template
+            </p>
+        {% endif %}
     </div>
     <div class="space-y-2 overflow-y-auto flex-1 text-xs text-zinc-400">
         {% if data and data.blocks %}

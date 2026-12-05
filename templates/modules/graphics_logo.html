@@ -1,0 +1,160 @@
+<div class="flex flex-col gap-3">
+    <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Logo settings</p>
+    {% set logo_x = (logo.position_x | default(0)) | float | round(0) | int %}
+    {% set logo_y = (logo.position_y | default(0)) | float | round(0) | int %}
+    {% set logo_width = (logo.width | default(graphics.canvas.width | default(1920))) | float | round(0) | int %}
+    {% set logo_height = (logo.height | default(120)) | float | round(0) | int %}
+    {% set logo_opacity = logo.opacity | default(1.0) %}
+    {% set canvas_width = (graphics.canvas.width | default(1920)) | int %}
+    {% set canvas_height = (graphics.canvas.height | default(1080)) | int %}
+    {% set is_right = (logo_x >= (canvas_width / 2)) %}
+    {% set is_bottom = (logo_y >= (canvas_height / 2)) %}
+    <form id="logo-settings-form"
+          hx-post="/graphics/logo/save"
+          hx-target="#graphics-layers-panel"
+          hx-swap="innerHTML"
+          class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3 [color-scheme:dark]">
+        <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+                <p class="text-xs font-medium text-zinc-200">Logo position</p>
+                {% if not (logo and logo.configured) %}
+                    <p class="text-[10px] text-red-400 truncate">No logo configured in ffplayout</p>
+                {% else %}
+                    <p class="text-[10px] text-zinc-500 truncate"
+                       title="{{ logo.source }}">{{ logo.source.split("/")[-1] }}</p>
+                {% endif %}
+            </div>
+            <div id="logo-presets" class="grid grid-cols-2 gap-1 shrink-0">
+                <button type="button"
+                        data-preset="tl"
+                        onclick="setLogoPreset('tl', {{ logo_height }}, {{ canvas_width }}, {{ canvas_height }})"
+                        title="Top Left"
+                        class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if not is_right and not is_bottom %}bg-emerald-950/60 border-emerald-500 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                    <svg class="w-2.5 h-2.5"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2">
+                        <path d="M4 4 H20 M4 4 V20" stroke-dasharray="2 3" />
+                        <rect x="6" y="6" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                    </svg>
+                </button>
+                <button type="button"
+                        data-preset="tr"
+                        onclick="setLogoPreset('tr', {{ logo_height }}, {{ canvas_width }}, {{ canvas_height }})"
+                        title="Top Right"
+                        class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if is_right and not is_bottom %}bg-emerald-950/60 border-emerald-500 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                    <svg class="w-2.5 h-2.5"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2">
+                        <path d="M4 4 H20 M20 4 V20" stroke-dasharray="2 3" />
+                        <rect x="13" y="6" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                    </svg>
+                </button>
+                <button type="button"
+                        data-preset="bl"
+                        onclick="setLogoPreset('bl', {{ logo_height }}, {{ canvas_width }}, {{ canvas_height }})"
+                        title="Bottom Left"
+                        class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if not is_right and is_bottom %}bg-emerald-950/60 border-emerald-500 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                    <svg class="w-2.5 h-2.5"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2">
+                        <path d="M4 20 H20 M4 4 V20" stroke-dasharray="2 3" />
+                        <rect x="6" y="13" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                    </svg>
+                </button>
+                <button type="button"
+                        data-preset="br"
+                        onclick="setLogoPreset('br', {{ logo_height }}, {{ canvas_width }}, {{ canvas_height }})"
+                        title="Bottom Right"
+                        class="w-6 h-6 flex items-center justify-center rounded-md border transition cursor-pointer {% if is_right and is_bottom %}bg-emerald-950/60 border-emerald-500 text-emerald-400{% else %}bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700{% endif %}">
+                    <svg class="w-2.5 h-2.5"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2">
+                        <path d="M4 20 H20 M20 4 V20" stroke-dasharray="2 3" />
+                        <rect x="13" y="13" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-medium text-heading">Position X</label>
+                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                    <button type="button"
+                            onclick="this.nextElementSibling.stepDown()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                    <input name="position_x"
+                           value="{{ logo_x }}"
+                           step="1"
+                           type="number"
+                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    <button type="button"
+                            onclick="this.previousElementSibling.stepUp()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                </div>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-medium text-heading">Position Y</label>
+                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                    <button type="button"
+                            onclick="this.nextElementSibling.stepDown()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                    <input name="position_y"
+                           value="{{ logo_y }}"
+                           step="1"
+                           type="number"
+                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    <button type="button"
+                            onclick="this.previousElementSibling.stepUp()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                </div>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-medium text-heading">Size (W)</label>
+                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                    <button type="button"
+                            onclick="this.nextElementSibling.stepDown()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                    <input name="width"
+                           value="{{ logo_width }}"
+                           step="1"
+                           type="number"
+                           min="1"
+                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    <button type="button"
+                            onclick="this.previousElementSibling.stepUp()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                </div>
+            </div>
+            <div class="min-w-0">
+                <label class="block mb-1 text-xs font-medium text-heading">Opacity</label>
+                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                    <button type="button"
+                            onclick="this.nextElementSibling.stepDown()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                    <input name="opacity"
+                           value="{{ logo_opacity }}"
+                           step="0.01"
+                           min="0"
+                           max="1"
+                           type="number"
+                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    <button type="button"
+                            onclick="this.previousElementSibling.stepUp()"
+                            class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                </div>
+            </div>
+        </div>
+        <button type="submit"
+                class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
+            Save
+        </button>
+    </form>
+</div>

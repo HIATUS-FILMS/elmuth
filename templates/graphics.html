@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+{% block content %}
+    <div class="bg-transparent text-zinc-100 h-full flex flex-col font-sans">
+        {% include "modules/navbar.html" %}
+        <div class="gap-1 p-1 flex mb-1">
+            <div class="w-1/2 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-3 py-4 flex flex-col justify-center">
+                <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">Time</p>
+                <div class="bg-black rounded-2xl flex-1 w-full justify-center px-1 py-1">
+                    <p id="time"
+                       style="font-family: 'Bitcount Single', sans-serif"
+                       class="text-center text-red-500 text-[26px] drop-shadow-xl drop-shadow-red-500/50">00:00:00:00</p>
+                </div>
+            </div>
+            <div class="w-1/2 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-3 py-4 flex flex-col justify-center">
+                <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3">Remaining time (Playlist)</p>
+                <div class="bg-black rounded-2xl flex-1 w-full justify-center px-1 py-1">
+                    <p id="playlist-remaining"
+                       style="font-family: 'Bitcount Single', sans-serif"
+                       class="text-center text-emerald-500 text-[26px] drop-shadow-xl drop-shadow-emerald-500/50">00:00:00:00</p>
+                </div>
+            </div>
+        </div>
+        <main class="grid grid-cols-12 gap-4 p-1 flex-1 min-h-0">
+            <section class="col-span-3 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col h-full min-h-0">
+                <div id="graphics-left-panel" class="flex flex-col h-full min-h-0">
+                    {% include "modules/graphics_assets.html" %}
+                </div>
+            </section>
+            <section class="col-span-6 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col h-full min-h-0">
+                <div id="graphics-canvas-panel" class="flex flex-col h-full min-h-0">
+                    {% include "modules/graphics_canvas.html" %}
+                </div>
+            </section>
+            <section class="col-span-3 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col h-full min-h-0">
+                <div id="graphics-layers-panel" class="overflow-y-auto flex-1">
+                    {% include "modules/graphics_layers.html" %}
+                </div>
+            </section>
+        </main>
+    </div>
+    <script>
+// size of the canvas when the page does not tell it
+const DEFAULT_WIDTH = 1920;
+const DEFAULT_HEIGHT = 1080;
+
+// the safe zone is 5% of the canvas on each side, like the css of the canvas
+const SAFE_MARGIN = 0.05;
+
+// the distance (in programme pixels) where a layer sticks to the safe zone
+const SNAP_THRESHOLD = 30;
+
+// classes switched by the buttons of the bar and by the presets of the logo
+const BUTTON_ON = ["bg-blue-600/50", "text-white", "border-blue-400"];
+const BUTTON_OFF = ["bg-transparent", "text-zinc-500", "border-zinc-700/50"];
+const PRESET_ON = ["bg-emerald-950/60", "border-emerald-500", "text-emerald-400"];
+const PRESET_OFF = ["bg-zinc-950", "border-zinc-800", "text-zinc-400"];
+
+window.snapEnabled = true;
+window.safeZoneVisible = true;
+
+// puts a position in the inputs of a form
+function setPositionInputs(form, x, y) {
+    if (!form) return;
+    const inputX = form.querySelector('input[name="position_x"]');
+    const inputY = form.querySelector('input[name="position_y"]');
+    if (inputX) inputX.value = x;
+    if (inputY) inputY.value = y;
+}
+
+// the blue button is on, the grey one is off
+function setButtonState(btn, enabled) {
+    btn.classList.remove(...(enabled ? BUTTON_OFF : BUTTON_ON));
+    btn.classList.add(...(enabled ? BUTTON_ON : BUTTON_OFF));
+}
+
+// only the preset of the corner where the logo is gets the green color
+function highlightLogoPreset(presetKey) {
+    document.querySelectorAll("#logo-presets button[data-preset]").forEach((btn) => {
+        const active = btn.dataset.preset === presetKey;
+        btn.classList.remove(...(active ? PRESET_OFF : PRESET_ON));
+        btn.classList.add(...(active ? PRESET_ON : PRESET_OFF));
+    });
+}
+
+// position of a layer in a corner, tl = top left, br = bottom right...
+function getPresetPosition(corner, layerW, layerH, programWidth, programHeight) {
+    const marginX = window.snapEnabled ? programWidth * SAFE_MARGIN : 0;
+    const marginY = window.snapEnabled ? programHeight * SAFE_MARGIN : 0;
+
+    let x = marginX;
+    let y = marginY;
+    if (corner === "tr" || corner === "br") x = Math.max(0, programWidth - marginX - layerW);
+    if (corner === "bl" || corner === "br") y = Math.max(0, programHeight - marginY - layerH);
+
+    return { x: Math.round(x), y: Math.round(y) };
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    let dragging = null;
+    let resizing = null;
+    let startX, startY, startLeft, startTop, startWidth, startHeight;
+
+    document.addEventListener("mousedown", (e) => {
+        // the handle of the corner starts a resize
+        if (e.target.classList.contains("resize-handle")) {
+            e.preventDefault();
+            resizing = e.target.closest(".graphics-layer");
+            startX = e.clientX;
+            startY = e.clientY;
+            startWidth = resizing.offsetWidth;
+            startHeight = resizing.offsetHeight;
+            return;
+        }
+
+        // anything else on a layer starts a move
+        const layer = e.target.closest("#graphics-canvas .graphics-layer");
+        if (!layer) return;
+
+        e.preventDefault();
+        dragging = layer;
+
+        startX = e.clientX;
+        startY = e.clientY;
+        startLeft = parseInt(layer.dataset.x, 10) || 0;
+        startTop = parseInt(layer.dataset.y, 10) || 0;
+
+        const layerId = layer.dataset.layer;
+        const form = document.getElementById(`layer-form-${layerId}`);
+        if (form) {
+            form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            form.classList.add("ring-2", "ring-yellow-500");
+            setTimeout(() => form.classList.remove("ring-2", "ring-yellow-500"), 600);
+        }
+    });
+
+    document.addEventListener("mousemove", (e) => {
+        if (!dragging && !resizing) return;
+
+        const canvas = document.getElementById("graphics-canvas");
+        if (!canvas) return;
+
+        const programWidth = parseInt(canvas.dataset.programWidth, 10) || DEFAULT_WIDTH;
+        const programHeight = parseInt(canvas.dataset.programHeight, 10) || DEFAULT_HEIGHT;
+        const canvasRect = canvas.getBoundingClientRect();
+        const scale = canvasRect.width / programWidth;
+
+        if (resizing) {
+            const dx = (e.clientX - startX) / scale;
+            const dy = (e.clientY - startY) / scale;
+
+            let newWidth = Math.max(20, Math.round(startWidth + dx));
+            let newHeight = Math.max(20, Math.round(startHeight + dy));
+
+            resizing.style.width = `${(newWidth / programWidth) * 100}%`;
+            resizing.style.height = `${(newHeight / programHeight) * 100}%`;
+
+            const layerId = resizing.dataset.layer;
+            const form = document.getElementById(`layer-form-${layerId}`);
+            if (form) {
+                const widthInput = form.querySelector('input[name="width"]');
+                const heightInput = form.querySelector('input[name="height"]');
+                if (widthInput) widthInput.value = newWidth;
+                if (heightInput) heightInput.value = newHeight;
+            }
+            return;
+        }
+
+        if (!dragging) return;
+
+        const dx = (e.clientX - startX) / scale;
+        const dy = (e.clientY - startY) / scale;
+
+        let newX = Math.max(0, Math.round(startLeft + dx));
+        let newY = Math.max(0, Math.round(startTop + dy));
+
+        if (window.snapEnabled) {
+            const safeMarginX = programWidth * SAFE_MARGIN;
+            const safeMarginY = programHeight * SAFE_MARGIN;
+            const layerW = dragging.offsetWidth / scale;
+            const layerH = dragging.offsetHeight / scale;
+
+            if (Math.abs(newX - safeMarginX) < SNAP_THRESHOLD) newX = Math.round(safeMarginX);
+            if (Math.abs((newX + layerW) - (programWidth - safeMarginX)) < SNAP_THRESHOLD) newX = Math.round(programWidth - safeMarginX - layerW);
+            if (Math.abs(newY - safeMarginY) < SNAP_THRESHOLD) newY = Math.round(safeMarginY);
+            if (Math.abs((newY + layerH) - (programHeight - safeMarginY)) < SNAP_THRESHOLD) newY = Math.round(programHeight - safeMarginY - layerH);
+        }
+
+        newX = Math.max(0, Math.round(newX));
+        newY = Math.max(0, Math.round(newY));
+
+        dragging.dataset.x = newX;
+        dragging.dataset.y = newY;
+
+        dragging.style.left = `${(newX / programWidth) * 100}%`;
+        dragging.style.top = `${(newY / programHeight) * 100}%`;
+
+        const layerId = dragging.dataset.layer;
+        if (layerId === "logo") {
+            setPositionInputs(document.getElementById("logo-settings-form"), newX, newY);
+            const isRight = newX >= programWidth / 2;
+            const isBottom = newY >= programHeight / 2;
+            highlightLogoPreset((isBottom ? "b" : "t") + (isRight ? "r" : "l"));
+        }
+        setPositionInputs(document.getElementById(`layer-form-${layerId}`), newX, newY);
+    });
+
+    document.addEventListener("mouseup", () => {
+        dragging = null;
+        resizing = null;
+    });
+});
+
+// buttons of the canvas bar
+
+function toggleSnap() {
+    window.snapEnabled = !window.snapEnabled;
+    syncCanvasBar();
+}
+
+function toggleSafeZone() {
+    window.safeZoneVisible = !window.safeZoneVisible;
+    syncCanvasBar();
+}
+
+// htmx swaps the canvas, so the bar is set again from window
+function syncCanvasBar() {
+    const magnet = document.getElementById("btn-magnet");
+    if (magnet) setButtonState(magnet, window.snapEnabled);
+
+    const safeZone = document.getElementById("safe-zone");
+    const grid = document.getElementById("btn-grid");
+    if (safeZone) safeZone.style.opacity = window.safeZoneVisible ? "1" : "0";
+    if (grid) setButtonState(grid, window.safeZoneVisible);
+}
+
+document.addEventListener("htmx:afterSettle", syncCanvasBar);
+
+function setPreset(layerId, corner, canvasWidth, canvasHeight) {
+    const form = document.getElementById(`layer-form-${layerId}`);
+    if (!form) return;
+
+    const programWidth = canvasWidth || DEFAULT_WIDTH;
+    const programHeight = canvasHeight || DEFAULT_HEIGHT;
+
+    const widthInput = form.querySelector('input[name="width"]');
+    const heightInput = form.querySelector('input[name="height"]');
+    const layerW = parseInt(widthInput?.value, 10) || programWidth;
+    const layerH = parseInt(heightInput?.value, 10) || programHeight;
+
+    const position = getPresetPosition(corner, layerW, layerH, programWidth, programHeight);
+    setPositionInputs(form, position.x, position.y);
+
+    htmx.trigger(form, "submit");
+}
+
+function setLogoPreset(presetKey, layerH, canvasWidth, canvasHeight) {
+    const form = document.getElementById("logo-settings-form");
+    if (!form) return;
+
+    const programWidth = canvasWidth || DEFAULT_WIDTH;
+    const programHeight = canvasHeight || DEFAULT_HEIGHT;
+
+    const widthInput = form.querySelector('input[name="width"]');
+    const layerW = parseInt(widthInput?.value, 10) || programWidth;
+
+    const position = getPresetPosition(presetKey, layerW, layerH, programWidth, programHeight);
+    setPositionInputs(form, position.x, position.y);
+
+    const canvasLayer = document.querySelector('#graphics-canvas .graphics-layer[data-layer="logo"]');
+    if (canvasLayer) {
+        canvasLayer.dataset.x = position.x;
+        canvasLayer.dataset.y = position.y;
+        canvasLayer.style.left = `${(position.x / programWidth) * 100}%`;
+        canvasLayer.style.top = `${(position.y / programHeight) * 100}%`;
+    }
+
+    highlightLogoPreset(presetKey);
+}
+    </script>
+{% endblock %}

@@ -202,6 +202,16 @@ def template_delete_block(template_key, block_index):
 
     return templates
 
+def template_rename(template_key, new_name):
+    file_path = "programs/templates.json"
+    templates = templates_soft()
+
+    if template_key in templates and new_name:
+        templates[template_key]["name"] = new_name
+        with open(file_path, "w", encoding="utf-8") as f:
+            json.dump(templates, f, indent=4, ensure_ascii=False)
+
+    return templates
 
 def get_media_list_by_family(fam_name):
     medias = []

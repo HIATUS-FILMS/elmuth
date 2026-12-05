@@ -24,10 +24,18 @@ BACKUP_PATH = "settings/ffplayout_config_backup.json"  # the config of ffplayout
 
 
 def settings_log(color, level, message):  # prints a message like the rest of elmuth
-    print(color + datetime.datetime.now().strftime("%H:%M:%S") + f" [{level}] " + message + bcolors.ENDC)
+    print(
+        color
+        + datetime.datetime.now().strftime("%H:%M:%S")
+        + f" [{level}] "
+        + message
+        + bcolors.ENDC
+    )
 
 
-def merge_defaults(defaults, loaded):  # adds the missing keys of a config file, without touching what is already set
+def merge_defaults(
+    defaults, loaded
+):  # adds the missing keys of a config file, without touching what is already set
     merged = copy.deepcopy(defaults)
     for key, value in loaded.items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
@@ -42,12 +50,19 @@ def config_load():  # loads config.json with every default value, even the ones 
         config_loaded = json.load(config_file)
 
     config_defaults = copy.deepcopy(default_config)
-    config_defaults["ffplayout"]["day_start"] = ""  # local copy of the day start of ffplayout
-    config_defaults["engine"] = {**engine.default_config, **default_config.get("engine", {})}
+    config_defaults["ffplayout"][
+        "day_start"
+    ] = ""  # local copy of the day start of ffplayout
+    config_defaults["engine"] = {
+        **engine.default_config,
+        **default_config.get("engine", {}),
+    }
     return merge_defaults(config_defaults, config_loaded)
 
 
-def config_write(config_data):  # writes config.json without ever leaving a half written file
+def config_write(
+    config_data,
+):  # writes config.json without ever leaving a half written file
     temp_path = CONFIG_PATH + ".tmp"
     with open(temp_path, "w", encoding="utf-8") as temp_file:
         json.dump(config_data, temp_file, indent=4, ensure_ascii=False)
@@ -61,7 +76,9 @@ def config_write(config_data):  # writes config.json without ever leaving a half
     os.replace(temp_path, CONFIG_PATH)
 
 
-def normalize_time(time_text):  # returns HH:MM:SS, an empty text if it is empty, or None if it is not a time
+def normalize_time(
+    time_text,
+):  # returns HH:MM:SS, an empty text if it is empty, or None if it is not a time
     time_text = (time_text or "").strip()
     if time_text == "":
         return ""
@@ -76,7 +93,9 @@ def normalize_time(time_text):  # returns HH:MM:SS, an empty text if it is empty
     return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
-def to_number(number_text, minimum=0):  # returns the number of a text, or None if it is not a number or is too small
+def to_number(
+    number_text, minimum=0
+):  # returns the number of a text, or None if it is not a number or is too small
     try:
         number = float(str(number_text).strip().replace(",", "."))
     except ValueError:
@@ -121,7 +140,9 @@ def settings_validate(form):  # checks the form, returns the errors and the clea
     if ff_overlay_preset != "" and not ff_overlay_preset.isdigit():
         errors.append("Overlay preset is not valid")
         ff_overlay_preset = ""
-    cleaned["ff_overlay_preset"] = int(ff_overlay_preset) if ff_overlay_preset != "" else None
+    cleaned["ff_overlay_preset"] = (
+        int(ff_overlay_preset) if ff_overlay_preset != "" else None
+    )
 
     engine_values = {}
     for engine_key in ["filler_type", "jingle_type"]:
@@ -130,7 +151,11 @@ def settings_validate(form):  # checks the form, returns the errors and the clea
             errors.append(f"Engine {engine_key.replace('_', ' ')} can't be empty")
         engine_values[engine_key] = engine_text
 
-    stretch_families = [family.strip() for family in form.get("engine_stretch_families", "").split(",") if family.strip()]
+    stretch_families = [
+        family.strip()
+        for family in form.get("engine_stretch_families", "").split(",")
+        if family.strip()
+    ]
     engine_values["stretch_families"] = stretch_families
 
     recent_days = to_number(form.get("engine_recent_days", ""))
@@ -138,12 +163,20 @@ def settings_validate(form):  # checks the form, returns the errors and the clea
         errors.append("Recent media must be a number of days")
     engine_values["recent_days"] = int(recent_days) if recent_days is not None else None
 
-    for engine_key, engine_label in [("hold", "Logo hold"), ("gap_target", "Wanted gap"), ("gap_max", "Longest gap")]:
+    for engine_key, engine_label in [
+        ("hold", "Logo hold"),
+        ("gap_target", "Wanted gap"),
+        ("gap_max", "Longest gap"),
+    ]:
         engine_number = to_number(form.get(f"engine_{engine_key}", ""))
         if engine_number is None:
             errors.append(f"{engine_label} must be a number of seconds")
         engine_values[engine_key] = engine_number
-    if engine_values["gap_target"] is not None and engine_values["gap_max"] is not None and engine_values["gap_max"] < engine_values["gap_target"]:
+    if (
+        engine_values["gap_target"] is not None
+        and engine_values["gap_max"] is not None
+        and engine_values["gap_max"] < engine_values["gap_target"]
+    ):
         errors.append("Longest gap can't be shorter than the wanted gap")
     cleaned["engine"] = engine_values
 
@@ -163,20 +196,41 @@ def ffplayout_read():  # reads the config, the channel and the presets of ffplay
     try:
         headers = ffheaders()
         base = readaddress() + "/api"
-        config_response = requests.get(f"{base}/playout/config/{readid()}", headers=headers, timeout=10)
-        channel_response = requests.get(f"{base}/channel/{readid()}", headers=headers, timeout=10)
-        presets_response = requests.get(f"{base}/presets/{readid()}", headers=headers, timeout=10)
+        config_response = requests.get(
+            f"{base}/playout/config/{readid()}", headers=headers, timeout=10
+        )
+        channel_response = requests.get(
+            f"{base}/channel/{readid()}", headers=headers, timeout=10
+        )
+        presets_response = requests.get(
+            f"{base}/presets/{readid()}", headers=headers, timeout=10
+        )
     except Exception as e:
         settings_log(bcolors.FAIL, "ERROR", f"ffplayout can't be reached : {e}")
         return None, f"ffplayout can't be reached ({e})"
 
-    for response, name in [(config_response, "config"), (channel_response, "channel"), (presets_response, "presets")]:
+    for response, name in [
+        (config_response, "config"),
+        (channel_response, "channel"),
+        (presets_response, "presets"),
+    ]:
         if response.status_code != 200:
-            settings_log(bcolors.FAIL, "ERROR", f"ffplayout refused to give its {name} : {response.status_code}")
-            return None, f"ffplayout refused to give its {name} (error {response.status_code})"
+            settings_log(
+                bcolors.FAIL,
+                "ERROR",
+                f"ffplayout refused to give its {name} : {response.status_code}",
+            )
+            return (
+                None,
+                f"ffplayout refused to give its {name} (error {response.status_code})",
+            )
 
     try:
-        return {"config": config_response.json(), "channel": channel_response.json(), "presets": presets_response.json()}, ""
+        return {
+            "config": config_response.json(),
+            "channel": channel_response.json(),
+            "presets": presets_response.json(),
+        }, ""
     except ValueError:
         return None, "ffplayout gave an answer that elmuth can't read"
 
@@ -202,22 +256,36 @@ def settings_build(config, ffplayout_data):  # builds the values shown in the pa
 
     if ffplayout_data:  # the values of ffplayout are the ones that count
         day_start = ffplayout_data["config"].get("playlist", {}).get("day_start") or ""
-        settings["ff_day_start"] = normalize_time(day_start) or ""  # something that is not a time, like "now", is shown empty
-        settings["ff_overlay_preset"] = ffplayout_data["config"].get("text", {}).get("preset_id")
+        settings["ff_day_start"] = (
+            normalize_time(day_start) or ""
+        )  # something that is not a time, like "now", is shown empty
+        settings["ff_overlay_preset"] = (
+            ffplayout_data["config"].get("text", {}).get("preset_id")
+        )
         settings["ff_storage"] = ffplayout_data["channel"].get("storage", "")
         settings["presets"] = ffplayout_data["presets"]
     return settings
 
 
-def credentials_update(auth_path, ff_user, ff_password, private_key):  # updates the ffplayout user and password in the database
+def credentials_update(
+    auth_path, ff_user, ff_password, private_key
+):  # updates the ffplayout user and password in the database
     authdb = sqlite3.connect(auth_path)
     try:
         with authdb:
             if ff_password:  # an empty password means unchanged
-                password_encrypted = Fernet(private_key.encode("utf-8")).encrypt(ff_password.encode("utf-8"))
-                update = authdb.execute("UPDATE el_ffplayout SET username = ?, password = ?", (ff_user, password_encrypted))
+                password_encrypted = Fernet(private_key.encode("utf-8")).encrypt(
+                    ff_password.encode("utf-8")
+                )
+                update = authdb.execute(
+                    "UPDATE el_ffplayout SET username = ?, password = ?",
+                    (ff_user, password_encrypted),
+                )
                 if update.rowcount == 0:  # nothing was stored yet
-                    authdb.execute("INSERT INTO el_ffplayout (username, password) VALUES (?, ?)", (ff_user, password_encrypted))
+                    authdb.execute(
+                        "INSERT INTO el_ffplayout (username, password) VALUES (?, ?)",
+                        (ff_user, password_encrypted),
+                    )
             else:
                 authdb.execute("UPDATE el_ffplayout SET username = ?", (ff_user,))
     finally:
@@ -230,20 +298,31 @@ def forget_ffplayout_token():  # elmuth has to login again after a change of add
     ffplayout.login_blocked_until = 0
 
 
-def ffplayout_write(playout_config, changes):  # sends the complete config of ffplayout, with only the changed values different
+def ffplayout_write(
+    playout_config, changes
+):  # sends the complete config of ffplayout, with only the changed values different
     new_config = copy.deepcopy(playout_config)
     if "day_start" in changes:
         new_config.setdefault("playlist", {})["day_start"] = changes["day_start"]
     if "preset_id" in changes:
         new_config.setdefault("text", {})["preset_id"] = changes["preset_id"]
 
-    with open(BACKUP_PATH, "w", encoding="utf-8") as backup_file:  # a copy of what ffplayout had, in case something goes wrong
+    with open(
+        BACKUP_PATH, "w", encoding="utf-8"
+    ) as backup_file:  # a copy of what ffplayout had, in case something goes wrong
         json.dump(playout_config, backup_file, indent=4, ensure_ascii=False)
 
     try:
-        response = requests.put(f"{readaddress()}/api/playout/config/{readid()}", headers=ffheaders(), json=new_config, timeout=15)
+        response = requests.put(
+            f"{readaddress()}/api/playout/config/{readid()}",
+            headers=ffheaders(),
+            json=new_config,
+            timeout=15,
+        )
     except Exception as e:
-        settings_log(bcolors.FAIL, "ERROR", f"Error while sending the config to ffplayout : {e}")
+        settings_log(
+            bcolors.FAIL, "ERROR", f"Error while sending the config to ffplayout : {e}"
+        )
         return False, f"ffplayout can't be reached ({e})", False
 
     if response.status_code == 200:
@@ -253,9 +332,17 @@ def ffplayout_write(playout_config, changes):  # sends the complete config of ff
             requires_restart = False
         return True, "", requires_restart
 
-    settings_log(bcolors.FAIL, "ERROR", f"ffplayout refused the config : {response.status_code} {response.text}")
+    settings_log(
+        bcolors.FAIL,
+        "ERROR",
+        f"ffplayout refused the config : {response.status_code} {response.text}",
+    )
     if response.status_code == 403:
-        return False, "your ffplayout user is not allowed to change the config of ffplayout", False
+        return (
+            False,
+            "your ffplayout user is not allowed to change the config of ffplayout",
+            False,
+        )
     return False, f"ffplayout refused the change (error {response.status_code})", False
 
 
@@ -268,9 +355,18 @@ def settings_register(app):
 
         messages = session.pop("settings_messages", [])
         if ffplayout_error:
-            messages.append({"type": "error", "text": f"{ffplayout_error}. The settings of ffplayout can't be shown or saved."})
+            messages.append(
+                {
+                    "type": "error",
+                    "text": f"{ffplayout_error}. The settings of ffplayout can't be shown or saved.",
+                }
+            )
 
-        return render_template("settings.html", settings=settings_build(config, ffplayout_data), messages=messages)
+        return render_template(
+            "settings.html",
+            settings=settings_build(config, ffplayout_data),
+            messages=messages,
+        )
 
     @app.route("/settings/save", methods=["POST"])
     @flask_login.login_required
@@ -282,10 +378,15 @@ def settings_register(app):
             ffplayout_data, ffplayout_error = ffplayout_read()
             settings = settings_build(config, ffplayout_data)
             for form_key in request.form:
-                if form_key in settings and form_key not in ("ff_overlay_preset", "presets"):
+                if form_key in settings and form_key not in (
+                    "ff_overlay_preset",
+                    "presets",
+                ):
                     settings[form_key] = request.form[form_key]
             messages = [{"type": "error", "text": error} for error in errors]
-            return render_template("settings.html", settings=settings, messages=messages)
+            return render_template(
+                "settings.html", settings=settings, messages=messages
+            )
 
         messages = []
         current_user = ffplayout_user()
@@ -306,26 +407,57 @@ def settings_register(app):
         config_write(new_config)
         messages.append({"type": "success", "text": "Elmuth settings saved"})
         if port_changed:
-            messages.append({"type": "warning", "text": "The new port is used after a restart of elmuth"})
+            messages.append(
+                {
+                    "type": "warning",
+                    "text": "The new port is used after a restart of elmuth",
+                }
+            )
 
         # the user and the password of ffplayout
         if cleaned["ff_user"] != current_user or cleaned["ff_password"] != "":
             try:
-                credentials_update(new_config["db"]["auth_path"], cleaned["ff_user"], cleaned["ff_password"], readkey())
-                messages.append({"type": "success", "text": "Ffplayout user and password saved"})
+                credentials_update(
+                    new_config["db"]["auth_path"],
+                    cleaned["ff_user"],
+                    cleaned["ff_password"],
+                    readkey(),
+                )
+                messages.append(
+                    {"type": "success", "text": "Ffplayout user and password saved"}
+                )
             except Exception as e:
-                settings_log(bcolors.FAIL, "ERROR", f"Error while saving the ffplayout user : {e}")
-                messages.append({"type": "error", "text": "The ffplayout user could not be saved, see the console"})
+                settings_log(
+                    bcolors.FAIL,
+                    "ERROR",
+                    f"Error while saving the ffplayout user : {e}",
+                )
+                messages.append(
+                    {
+                        "type": "error",
+                        "text": "The ffplayout user could not be saved, see the console",
+                    }
+                )
         if link_changed:
             forget_ffplayout_token()
 
         # the settings that are stored in ffplayout
         ffplayout_data, ffplayout_error = ffplayout_read()
         if ffplayout_error:
-            messages.append({"type": "error", "text": f"{ffplayout_error}. The settings of ffplayout were not saved."})
+            messages.append(
+                {
+                    "type": "error",
+                    "text": f"{ffplayout_error}. The settings of ffplayout were not saved.",
+                }
+            )
         else:
             playout_config = ffplayout_data["config"]
-            current_day_start = normalize_time(playout_config.get("playlist", {}).get("day_start") or "") or ""  # "now" counts as empty
+            current_day_start = (
+                normalize_time(
+                    playout_config.get("playlist", {}).get("day_start") or ""
+                )
+                or ""
+            )  # "now" counts as empty
             current_preset = playout_config.get("text", {}).get("preset_id")
             preset_ids = [preset.get("id") for preset in ffplayout_data["presets"]]
 
@@ -333,26 +465,55 @@ def settings_register(app):
             if cleaned["ff_day_start"] != current_day_start:
                 changes["day_start"] = cleaned["ff_day_start"]
             if cleaned["ff_overlay_preset"] != current_preset:
-                if cleaned["ff_overlay_preset"] is not None and cleaned["ff_overlay_preset"] not in preset_ids:
-                    messages.append({"type": "error", "text": "This overlay preset does not exist in ffplayout"})
+                if (
+                    cleaned["ff_overlay_preset"] is not None
+                    and cleaned["ff_overlay_preset"] not in preset_ids
+                ):
+                    messages.append(
+                        {
+                            "type": "error",
+                            "text": "This overlay preset does not exist in ffplayout",
+                        }
+                    )
                 else:
                     changes["preset_id"] = cleaned["ff_overlay_preset"]
 
             effective_day_start = current_day_start
             if changes:
-                saved, error_text, requires_restart = ffplayout_write(playout_config, changes)
+                saved, error_text, requires_restart = ffplayout_write(
+                    playout_config, changes
+                )
                 if saved:
-                    messages.append({"type": "success", "text": "Ffplayout settings saved"})
+                    messages.append(
+                        {"type": "success", "text": "Ffplayout settings saved"}
+                    )
                     if requires_restart:
-                        messages.append({"type": "warning", "text": "Ffplayout has to be restarted to use them. A restart interrupts the broadcast, do it when you can"})
+                        messages.append(
+                            {
+                                "type": "warning",
+                                "text": "Ffplayout has to be restarted to use them. A restart interrupts the broadcast, do it when you can",
+                            }
+                        )
                     effective_day_start = changes.get("day_start", current_day_start)
                 else:
-                    messages.append({"type": "error", "text": f"Ffplayout settings were not saved : {error_text}"})
+                    messages.append(
+                        {
+                            "type": "error",
+                            "text": f"Ffplayout settings were not saved : {error_text}",
+                        }
+                    )
 
             if effective_day_start not in ("", "00:00:00"):
-                messages.append({"type": "warning", "text": "The playlist engine only plans blocks correctly when the day starts at 00:00:00"})
+                messages.append(
+                    {
+                        "type": "warning",
+                        "text": "The playlist engine only plans blocks correctly when the day starts at 00:00:00",
+                    }
+                )
 
-            if new_config["ffplayout"].get("day_start", "") != effective_day_start:  # keeps the local copy, used for the airing times
+            if (
+                new_config["ffplayout"].get("day_start", "") != effective_day_start
+            ):  # keeps the local copy, used for the airing times
                 new_config["ffplayout"]["day_start"] = effective_day_start
                 config_write(new_config)
 

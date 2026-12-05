@@ -1,18 +1,33 @@
 import datetime
+import io
 import json
 import os
 import sqlite3
+import tempfile
+import uuid
+from urllib.parse import quote
 
 import flask_login
 import requests
 from cryptography.fernet import Fernet
-from flask import Flask, Response, jsonify, redirect, render_template, request, session
+from flask import (
+    Flask,
+    Response,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+)
 from flask_login import LoginManager, UserMixin, login_user
+from markupsafe import escape
 from werkzeug.security import check_password_hash, generate_password_hash
-from settings import settings_register
-from bcolors import bcolors
+
+from bcolors import console_log
 from config import config_soft
 from databases import db_connect
+from engine import generate_playlist, load_medias
 from ffplayout import (
     ffheaders,
     getinfo_current_media,
@@ -25,6 +40,7 @@ from ffplayout import (
     sendinfo_prev,
     sendinfo_stop,
 )
+from graphics import graphics_register
 from media import init_db, media_agent
 from planifier import (
     find_current_index,
@@ -34,19 +50,52 @@ from planifier import (
     playlist_register,
     prepare_items,
 )
+from settings import settings_register
 from templates import (
     get_media_list_by_family,
     template_add_block,
     template_create_new,
     template_delete,
     template_delete_block,
+    template_rename,
     template_save_data,
     templates_soft,
 )
 
+
+def load_secret_key():
+    config = config_soft()
+
+    secret = config.get("server", {}).get("secret_key")
+    if secret:
+        return secret
+
+    secret = os.urandom(24).hex()
+
+    with open("settings/config.json", "r+", encoding="utf-8") as f:
+        data = json.load(f)
+        data.setdefault("server", {})["secret_key"] = secret
+        f.seek(0)
+        json.dump(data, f, indent=4, ensure_ascii=False)
+        f.truncate()
+
+    return secret
+
+def get_mam_medias():
+    medias_list = []
+    try:
+        with sqlite3.connect("databases/medias.db") as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM media")
+            medias_list = cursor.fetchall()
+    except Exception as e:
+        console_log("ERROR", f"Error while reading media database : {e}")
+    return medias_list
+
 app = Flask(__name__)
 
-app.secret_key = os.urandom(24).hex()
+app.secret_key = load_secret_key()
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -103,11 +152,55 @@ def setup_status():
     except Exception:
         return False
 
-    finally:
-        if authdb:
-            authdb.close()
-
     return True
+
+
+def templates_render_modules(template_key):  # editor and inspector, swapped by htmx
+    template_info = templates_soft()
+    data = template_info.get(template_key, {})
+
+    last_end = "00:00:00"
+    is_full = False
+    if data and data.get("blocks"):
+        last_end = data["blocks"][-1].get("time_end", "00:00:00")
+        if last_end == "00:00:00" and len(data["blocks"]) > 0:
+            is_full = True
+
+    try:
+        t = datetime.datetime.strptime(last_end, "%H:%M:%S")
+        new_t = t + datetime.timedelta(hours=1)
+        if last_end >= "23:00:00":
+            next_time = "00:00:00"
+        else:
+            next_time = new_t.strftime("%H:%M:%S")
+    except ValueError:
+        next_time = "01:00:00"
+
+    families_list = get_distinct_values("fam")
+    types_list = get_distinct_values("type")
+
+    intros_list = get_media_list_by_family("Intro")
+    outros_list = get_media_list_by_family("Outro")
+
+    editor_html = render_template(
+        "modules/templates_editor.html", data=data, current_key=template_key
+    )
+
+    inspector_module = render_template(
+        "modules/templates_inspector.html",
+        data=data,
+        current_key=template_key,
+        last_end=last_end,
+        next_time=next_time,
+        is_full=is_full,
+        families=families_list,
+        types=types_list,
+        intros=intros_list,
+        outros=outros_list,
+        oob=True,
+    )
+
+    return editor_html + inspector_module
 
 
 def webserver():
@@ -119,6 +212,8 @@ def webserver():
     playlist_register(app)
 
     settings_register(app)
+
+    graphics_register(app)
 
     @app.route("/setup", methods=["GET", "POST"])
     def setup_page():
@@ -150,23 +245,17 @@ def webserver():
                             "INSERT INTO el_credentials (username, password) values (?, ?)",
                             (eluser, elpassword_hashed),
                         )
-                        print(
-                            bcolors.OKGREEN
-                            + datetime.datetime.now().strftime("%H:%M:%S")
-                            + " [INFO] Database entries successfully written"
-                            + bcolors.ENDC
-                        )
+                        console_log("INFO", "Database entries successfully written")
                 except Exception as e:
-                    print(f"An error occurred while writing to db: {e}")
-                authdb.close()
+                    console_log("ERROR", f"An error occurred while writing to db: {e}")
 
             write_db()
-            with open("settings/config.json", "r+") as f:
+            with open("settings/config.json", "r+", encoding="utf-8") as f:
                 data = json.load(f)
                 data["ffplayout"]["base_url"] = ffaddress
                 data["ffplayout"]["private_key"] = ffkey
                 f.seek(0)
-                json.dump(data, f, indent=4)
+                json.dump(data, f, indent=4, ensure_ascii=False)
                 f.truncate()
             return redirect("/login", code=302)
         return render_template("setup.html")
@@ -198,11 +287,11 @@ def webserver():
                     return check_password_hash(password_hash, loginpassword)
 
                 except Exception as e:
-                    print(f"Login error: {e}")
+                    console_log("ERROR", f"Login error: {e}")
                     return False
 
             check_pass = read_db()
-            if check_pass == True:
+            if check_pass:
                 user_obj = User(loginuser)
                 login_user(user_obj)
                 return redirect("/dashboard", code=302)
@@ -239,47 +328,69 @@ def webserver():
                 file_name = os.path.splitext(os.path.basename(file_path))[0]
                 title = file_name
 
-        media_name = {"title": title}
-
         return title
 
     @app.route("/dashboard/status/current_elapsed")
     @flask_login.login_required
     def dashboard_status_curelap():
         media_data = getinfo_current_media()
-
-        elapsed = "00:00"
+        elapsed = 0.0
 
         if media_data:
-            if media_data and "elapsed" in media_data:
-                elapsed = media_data["elapsed"]
+            try:
+                elapsed = float(media_data.get("elapsed", 0))
+            except (ValueError, TypeError):
+                elapsed = 0.0
 
-        media_elapsed = {"elapsed": elapsed}
+        total_seconds = int(elapsed)
+        hours = total_seconds // 3600
+        minutes = (total_seconds % 3600) // 60
+        seconds = total_seconds % 60
 
-        minutes = int(elapsed / 60)
-        seconds = int(elapsed % 60)
-        elapsed_post = f"{minutes}:{seconds}"
+        if hours > 0:
+            return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+        else:
+            return f"{minutes:02d}:{seconds:02d}"
 
-        return elapsed_post
+    @app.route("/dashboard/status/current_remaining")
+    @flask_login.login_required
+    def dashboard_status_currem():
+        media_data = getinfo_current_media()
+        remaining = 0.0
+
+        if media_data:
+            try:
+                duration = float(media_data.get("media", {}).get("duration", 0))
+                elapsed = float(media_data.get("elapsed", 0))
+                remaining = max(0, duration - elapsed)
+            except (ValueError, TypeError):
+                pass
+
+        total_seconds = int(remaining)
+        hours = total_seconds // 3600
+        minutes = (total_seconds % 3600) // 60
+        seconds = total_seconds % 60
+
+        if hours > 0:
+            return f"Remaining time : {hours:02d}:{minutes:02d}:{seconds:02d}"
+        else:
+            return f"Remaining time : {minutes:02d}:{seconds:02d}"
 
     @app.route("/dashboard/status/current_duration")
     @flask_login.login_required
     def dashboard_status_curdur():
         media_data = getinfo_current_media()
-
-        duration = "00:00"
+        duration = 0.0
 
         if media_data:
-            if "media" in media_data and "duration" in media_data["media"]:
-                duration = media_data["media"]["duration"]
+            try:
+                duration = float(media_data.get("media", {}).get("duration", 0))
+            except (ValueError, TypeError):
+                duration = 0.0
 
-        media_duration = {"duration": duration}
-
-        minutes = int(duration / 60)
+        minutes = int(duration // 60)
         seconds = int(duration % 60)
-        duration_post = f"{minutes}:{seconds}"
-
-        return duration_post
+        return f"{minutes:02d}:{seconds:02d}"
 
     @app.route("/dashboard/status/progress")
     @flask_login.login_required
@@ -299,9 +410,7 @@ def webserver():
             progress = int((elapsed / duration) * 100)
         else:
             progress = 0
-        progress_post = f"width: {progress}%;"
-
-        return f'<div class="bg-emerald-500 h-full transition-all duration-500" style="width: {progress}%;" hx-get="/dashboard/status/progress" hx-trigger="every 0.5s" hx-swap="outerHTML"></div>'
+        return f'<div class="bg-blue-500 h-full transition-all duration-450" style="width: {progress}%;" hx-get="/dashboard/status/progress" hx-trigger="every 0.5s" hx-swap="outerHTML"></div>'
 
     @app.route("/dashboard/status/playlist_remaining")
     @flask_login.login_required
@@ -338,48 +447,35 @@ def webserver():
             return jsonify({"remaining": formatted_remaining})
 
         except Exception as e:
-            print(
-                bcolors.FAIL
-                + datetime.datetime.now().strftime("%H:%M:%S")
-                + f" [ERROR] Error calculating playlist remaining time : {e}"
-                + bcolors.ENDC
-            )
+            console_log("ERROR", f"Error calculating playlist remaining time : {e}")
             return jsonify({"remaining": "00:00:00:000"})
 
     @app.route("/dashboard/running")
     @flask_login.login_required
     def dashboard_running():
-        playlist_data = (
-            getinfo_current_playlist()
-        )  # fetch and store raw current playlist data
+        playlist_data = getinfo_current_playlist()
 
         if playlist_data:
-            items = playlist_data.get(
-                "program", []
-            )  # extract every media in "program" row
-            current_media = (
-                getinfo_current_media()
-            )  # what ffplayout is playing right now
+            items = playlist_data.get("program", [])
+            current_media = getinfo_current_media()
             current_index = None
-            if current_media:  # nothing is current if ffplayout is stopped
+            if current_media:
                 current_index = find_current_index(
                     items, current_media, get_planned_starts(items)
-                )  # position of the media on air, so a repeated media is only current once
+                )
 
-            for item_position, item in enumerate(
-                items
-            ):  # chunk of code looping on each media on the list
-                if "source" in item:  # checking if the element contains "source" key
-                    item["is_current"] = (
-                        item_position == current_index
-                    )  # only the item at the position on air is current
+            next_index = current_index + 1 if current_index is not None else None
+
+            for item_position, item in enumerate(items):
+                if "source" in item:
+                    item["is_current"] = item_position == current_index
+                    item["is_next"] = item_position == next_index
+
                     file_path = item["source"]
                     file_name = os.path.splitext(os.path.basename(file_path))[0]
                     item["title"] = file_name
 
-                    total_seconds = int(
-                        round(get_item_length(item))
-                    )  # airing length, a stretched or cut item is not as long as its file
+                    total_seconds = int(round(get_item_length(item)))
                     hours = total_seconds // 3600
                     minutes = (total_seconds % 3600) // 60
                     seconds = total_seconds % 60
@@ -397,36 +493,133 @@ def webserver():
 
     @app.route("/stream/<path:filename>")
     def proxy_stream(filename):
-        target_url = f"http://127.0.0.1:8787/{filename}"
-        req = requests.get(target_url, stream=True)
+        target_url = f"{readaddress()}/{filename}"
+
+        try:
+            req = requests.get(target_url, stream=True, timeout=10)
+        except Exception as e:
+            return Response(f"Error connecting to ffplayout: {e}", status=502)
+
+        if filename.endswith(".m3u8"):
+            content = req.text
+            content = content.replace(readaddress(), "/stream")
+
+            lines = content.splitlines()
+            new_lines = []
+            segments_count = 0
+
+            for line in lines:
+                if line.endswith(".ts"):
+                    segments_count += 1
+
+            kept_segments = 0
+            for line in lines:
+                if line.startswith("#EXT-X-MEDIA-SEQUENCE:"):
+                    old_seq = int(line.split(":")[1])
+                    new_seq = old_seq + max(0, segments_count - 5)
+                    new_lines.append(f"#EXT-X-MEDIA-SEQUENCE:{new_seq}")
+                elif line.endswith(".ts"):
+                    kept_segments += 1
+                    if kept_segments > segments_count - 5:
+                        new_lines.append(line)
+                elif not line.startswith("#EXTINF") and not line.endswith(".ts"):
+                    if (
+                        line.startswith("#EXTM3U")
+                        or line.startswith("#EXT-X-VERSION")
+                        or line.startswith("#EXT-X-TARGETDURATION")
+                        or line.startswith("#EXT-X-DISCONTINUITY")
+                    ):
+                        new_lines.append(line)
+                elif line.startswith("#EXTINF") and kept_segments >= segments_count - 5:
+                    new_lines.append(line)
+
+            content = "\n".join(new_lines) + "\n"
+
+            response = Response(
+                content,
+                status=req.status_code,
+                content_type="application/vnd.apple.mpegurl",
+            )
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+            return response
+
         return Response(
-            req.iter_content(chunk_size=1024),
+            req.iter_content(chunk_size=65536),
             status=req.status_code,
             content_type=req.headers.get("content-type"),
         )
 
+    @app.route("/dashboard/sse")
+    @flask_login.login_required
+    def dashboard_sse():
+        url = f"{readaddress()}/api/generate-uuid"
+        try:
+            resp = requests.post(url, headers=ffheaders(), timeout=5)
+            if resp.status_code != 200:
+                return "UUID Error", 500
+            uuid = resp.json().get("uuid")
+        except Exception:
+            return "ffplayout connection error", 500
+
+        sse_url = f"{readaddress()}/data/event/{readid()}?endpoint=playout&uuid={uuid}&audio_meter=true"
+
+        def generate():
+            try:
+                req = requests.get(sse_url, stream=True, timeout=60)
+                for line in req.iter_lines():
+                    if line:
+                        line_str = line.decode("utf-8")
+                        if line_str.startswith("data: {"):
+                            try:
+                                data = json.loads(line_str[6:])
+                                audio_data = data.get("audio")
+                                if audio_data:
+                                    peak_db = float(audio_data.get("peak_db", -60.0))
+                                    pct = max(
+                                        0, min(100, int((peak_db + 60) / 60 * 100))
+                                    )
+
+                                    if pct < 70:
+                                        color = "bg-emerald-500"
+                                    elif pct < 90:
+                                        color = "bg-yellow-400"
+                                    else:
+                                        color = "bg-red-500"
+
+                                    html = f'<div class="w-4 h-full bg-zinc-950 border border-zinc-800 rounded-lg relative overflow-hidden flex items-end shadow-inner"><div class="w-full {color} transition-all duration-75" style="height: {pct}%"></div></div>'
+
+                                    yield f"event: vumeter\ndata: {html}\n\n"
+                            except Exception as e:
+                                console_log("ERROR", f"SSE parsing error: {e}")
+            except Exception as e:
+                console_log("ERROR", f"SSE connection error: {e}")
+
+        return Response(generate(), content_type="text/event-stream")
+
     @app.route("/dashboard/prev")  # action when previous button clicked
     @flask_login.login_required
     def dashboard_prev():
-        control_data = sendinfo_prev()
+        sendinfo_prev()
         return "", 204
 
     @app.route("/dashboard/play")  # action when play button clicked
     @flask_login.login_required
     def dashboard_play():
-        control_data = sendinfo_play()
+        sendinfo_play()
         return "", 204
 
     @app.route("/dashboard/stop")  # action when stop button clicked
     @flask_login.login_required
     def dashboard_stop():
-        control_data = sendinfo_stop()
+        sendinfo_stop()
         return "", 204
 
     @app.route("/dashboard/next")  # action when next button clicked
     @flask_login.login_required
     def dashboard_next():
-        control_data = sendinfo_next()
+        sendinfo_next()
         return "", 204
 
     @app.route("/dashboard/text", methods=["GET", "POST"])  # ffplayout message data
@@ -474,12 +667,19 @@ def webserver():
 
             url = readaddress() + "/api/control/" + readid() + "/text"
 
-            sendinfo = requests.post(url, headers=headers, json=data)
-            print(sendinfo.status_code)
+            sendinfo = requests.post(url, headers=headers, json=data, timeout=5)
             if sendinfo.status_code == 200:
-                return sendinfo.json()
+                try:
+                    payload = sendinfo.json()
+                    resp = make_response(jsonify(payload), 200)
+                except ValueError:
+                    resp = make_response("", 204)
+                resp.headers["HX-Trigger"] = json.dumps({"toast": "Message sent"})
+                return resp
 
-            return "", 204
+            resp = make_response("", sendinfo.status_code)
+            resp.headers["HX-Trigger"] = json.dumps({"toast": "Failed to send message"})
+            return resp
 
         return render_template("dashboard.html")
 
@@ -495,7 +695,7 @@ def webserver():
 
         playlist_items = []
         try:
-            response = requests.get(url, headers=headers)
+            response = requests.get(url, headers=headers, timeout=5)
             if response.status_code == 200:
                 data = response.json()
                 playlist_items = data.get("program", [])
@@ -513,11 +713,8 @@ def webserver():
                     else:
                         item["formatted_duration"] = f"{minutes:02d}:{seconds:02d}"
         except Exception as e:
-            print(
-                bcolors.FAIL
-                + datetime.datetime.now().strftime("%H:%M:%S")
-                + f" [ERROR] Error retrieving the playlist for {selected_date} : {e}"
-                + bcolors.ENDC
+            console_log(
+                "ERROR", f"Error retrieving the playlist for {selected_date} : {e}"
             )
 
         playlist_items = prepare_items(playlist_items, selected_date)
@@ -529,7 +726,7 @@ def webserver():
                 cursor.execute("SELECT * FROM media")
                 medias_list = cursor.fetchall()
         except Exception as e:
-            print(f"Error while reading media database : {e}")
+            console_log("ERROR", f"Error while reading media database : {e}")
 
         return render_template(
             "playout.html",
@@ -549,7 +746,7 @@ def webserver():
                 {"success": True, "message": "Media database successfully loaded"}
             )
         except Exception as e:
-            return jsonify({"success": "false", "error": str(e)}), 500
+            return jsonify({"success": False, "error": str(e)}), 500
 
     @app.route("/playout/filter")
     @flask_login.login_required
@@ -583,9 +780,91 @@ def webserver():
                 cursor.execute(query, params)
                 medias_list = cursor.fetchall()
         except Exception as e:
-            print(f"Error while filtering media database : {e}")
+            console_log("ERROR", f"Error while filtering media database : {e}")
 
         return render_template("modules/mam_items.html", medias=medias_list)
+
+    @app.route("/playout/mam/upload", methods=["POST"])
+    @flask_login.login_required
+    def playout_mam_upload():
+        uploaded = request.files.get("file")
+        if not uploaded or not uploaded.filename:
+            resp = make_response(
+                render_template("modules/mam_items.html", medias=get_mam_medias()),
+                200,
+            )
+            resp.headers["HX-Trigger"] = json.dumps({"toast": "No file selected"})
+            return resp
+
+        file_name = uploaded.filename
+        batch_id = str(uuid.uuid4())
+        chunk_size = 1024 * 1024  # 1 Mo
+
+        url = f"{readaddress()}/api/file/{readid()}/upload"
+        headers = dict(ffheaders())
+        headers.pop("Content-Type", None)
+
+        # kept in a temp file, so a big video is not held in memory
+        with tempfile.TemporaryFile() as tmp:
+            uploaded.save(tmp)
+            total_size = tmp.tell()
+            tmp.seek(0)
+
+            try:
+                for start in range(0, total_size, chunk_size):
+                    end = min(start + chunk_size, total_size)
+                    chunk_io = io.BytesIO(tmp.read(end - start))
+
+                    files = {
+                        "chunk": (
+                            file_name,
+                            chunk_io,
+                            uploaded.mimetype or "application/octet-stream",
+                        )
+                    }
+                    data = {
+                        "fileName": file_name,
+                        "start": str(start),
+                        "end": str(end),
+                        "size": str(total_size),
+                        "batch_id": batch_id,
+                    }
+
+                    r = requests.put(
+                        url, headers=headers, data=data, files=files, timeout=30
+                    )
+                    if r.status_code not in (200, 201, 204):
+                        console_log(
+                            "ERROR",
+                            f"MAM upload failed ({r.status_code}) for {file_name}: {r.text}",
+                        )
+                        resp = make_response(
+                            render_template(
+                                "modules/mam_items.html", medias=get_mam_medias()
+                            ),
+                            200,
+                        )
+                        resp.headers["HX-Trigger"] = json.dumps({"toast": "Upload failed"})
+                        return resp
+            except requests.RequestException as e:
+                console_log("ERROR", f"MAM upload error for {file_name}: {e}")
+                resp = make_response(
+                    render_template("modules/mam_items.html", medias=get_mam_medias()),
+                    200,
+                )
+                resp.headers["HX-Trigger"] = json.dumps({"toast": "Upload failed"})
+                return resp
+
+        try:
+            media_agent()
+        except Exception as e:
+            console_log("WARN", f"Upload succeeded but media_agent scan failed: {e}")
+
+        resp = make_response(
+            render_template("modules/mam_items.html", medias=get_mam_medias()), 200
+        )
+        resp.headers["HX-Trigger"] = json.dumps({"toast": "File uploaded"})
+        return resp
 
     @app.route("/playout/playlist_copy", methods=["POST"])
     @flask_login.login_required
@@ -600,20 +879,15 @@ def webserver():
         base = f"{readaddress()}/api/playlist/{readid()}"
 
         try:
-            r = requests.get(f"{base}?date={source_date}", headers=headers)
+            r = requests.get(f"{base}?date={source_date}", headers=headers, timeout=5)
             program = r.json().get("program", []) if r.status_code == 200 else []
             if not program:
                 return "", 204
 
             payload = {"channel": readid(), "date": target_date, "program": program}
-            requests.post(base, headers=headers, json=payload)
+            requests.post(base, headers=headers, json=payload, timeout=10)
         except Exception as e:
-            print(
-                bcolors.FAIL
-                + datetime.datetime.now().strftime("%H:%M:%S")
-                + f" [ERROR] Copy {source_date} -> {target_date} : {e}"
-                + bcolors.ENDC
-            )
+            console_log("ERROR", f"Copy {source_date} -> {target_date} : {e}")
             return "", 204
 
         resp = Response("", 200)
@@ -645,52 +919,7 @@ def webserver():
     @app.route("/templates/select", methods=["GET"])
     @flask_login.login_required
     def templates_select():
-        template_key = request.args.get("name")
-        template_info = templates_soft()
-        data = template_info.get(template_key, {})
-
-        last_end = "00:00:00"
-        is_full = False
-        if data and data.get("blocks"):
-            last_end = data["blocks"][-1].get("time_end", "00:00:00")
-            if last_end == "00:00:00" and len(data["blocks"]) > 0:
-                is_full = True
-
-        try:
-            t = datetime.datetime.strptime(last_end, "%H:%M:%S")
-            new_t = t + datetime.timedelta(hours=1)
-            if last_end >= "23:00:00":
-                next_time = "00:00:00"
-            else:
-                next_time = new_t.strftime("%H:%M:%S")
-        except:
-            next_time = "01:00:00"
-
-        families_list = get_distinct_values("fam")
-        types_list = get_distinct_values("type")
-
-        intros_list = get_media_list_by_family("Intro")
-        outros_list = get_media_list_by_family("Outro")
-
-        editor_module = render_template(
-            "modules/templates_editor.html", data=data, current_key=template_key
-        )
-
-        inspector_module = render_template(
-            "modules/templates_inspector.html",
-            data=data,
-            current_key=template_key,
-            last_end=last_end,
-            next_time=next_time,
-            is_full=is_full,
-            families=families_list,
-            types=types_list,
-            intros=intros_list,
-            outros=outros_list,
-            oob=True,
-        )
-
-        return editor_module + inspector_module
+        return templates_render_modules(request.args.get("name"))
 
     @app.route("/templates/save", methods=["POST"])
     @flask_login.login_required
@@ -699,133 +928,72 @@ def webserver():
         template_save_data(request.form, template_key)
         return redirect("/templates")
 
+    @app.route("/templates/rename", methods=["POST"])
+    @flask_login.login_required
+    def templates_rename():
+        template_key = request.form.get("template_key")
+        new_name = request.form.get("template_name", "").strip()
+
+        if template_key and new_name:
+            templates = template_rename(template_key, new_name)
+            data = templates.get(template_key, {})
+
+            editor_html = render_template(
+                "modules/templates_editor.html", data=data, current_key=template_key
+            )
+
+            list_html = (
+                '<div id="templates-list-panel" hx-swap-oob="innerHTML">'
+                + render_template("modules/templates_list.html", templates=templates)
+                + "</div>"
+            )
+
+            return editor_html + list_html
+
+        return redirect("/templates")
+
     @app.route("/templates/delete", methods=["POST"])
     @flask_login.login_required
-    def templates_delete_route():
+    def templates_delete():
         template_key = request.form.get("template_key")
         template_delete(template_key)
         return redirect("/templates")
 
     @app.route("/templates/block_add", methods=["POST"])
     @flask_login.login_required
-    def templates_block_add_route():
+    def templates_block_add():
         template_key = request.form.get("template_key")
         template_add_block(template_key, request.form)
-
-        template_info = templates_soft()
-        data = template_info.get(template_key, {})
-
-        last_end = "00:00:00"
-        is_full = False
-        if data and data.get("blocks"):
-            last_end = data["blocks"][-1].get("time_end", "00:00:00")
-            if last_end == "00:00:00" and len(data["blocks"]) > 0:
-                is_full = True
-
-        try:
-            t = datetime.datetime.strptime(last_end, "%H:%M:%S")
-            new_t = t + datetime.timedelta(hours=1)
-            if last_end >= "23:00:00":
-                next_time = "00:00:00"
-            else:
-                next_time = new_t.strftime("%H:%M:%S")
-        except:
-            next_time = "01:00:00"
-
-        families_list = get_distinct_values("fam")
-        types_list = get_distinct_values("type")
-
-        intros_list = get_media_list_by_family("Intro")
-        outros_list = get_media_list_by_family("Outro")
-
-        editor_html = render_template(
-            "modules/templates_editor.html", data=data, current_key=template_key
-        )
-
-        inspector_module = render_template(
-            "modules/templates_inspector.html",
-            data=data,
-            current_key=template_key,
-            last_end=last_end,
-            next_time=next_time,
-            is_full=is_full,
-            families=families_list,
-            types=types_list,
-            intros=intros_list,
-            outros=outros_list,
-            oob=True,
-        )
-
-        return editor_html + inspector_module
+        return templates_render_modules(template_key)
 
     @app.route("/templates/block_delete", methods=["POST"])
     @flask_login.login_required
-    def templates_block_delete_route():
+    def templates_block_delete():
         template_key = request.args.get("name")
         block_index = int(request.args.get("index", 0))
 
         template_delete_block(template_key, block_index)
-
-        template_info = templates_soft()
-        data = template_info.get(template_key, {})
-
-        last_end = "00:00:00"
-        is_full = False
-        if data and data.get("blocks"):
-            last_end = data["blocks"][-1].get("time_end", "00:00:00")
-            if last_end == "00:00:00" and len(data["blocks"]) > 0:
-                is_full = True
-
-        try:
-            t = datetime.datetime.strptime(last_end, "%H:%M:%S")
-            new_t = t + datetime.timedelta(hours=1)
-            if last_end >= "23:00:00":
-                next_time = "00:00:00"
-            else:
-                next_time = new_t.strftime("%H:%M:%S")
-        except:
-            next_time = "01:00:00"
-
-        families_list = get_distinct_values("fam")
-        types_list = get_distinct_values("type")
-
-        intros_list = get_media_list_by_family("Intro")
-        outros_list = get_media_list_by_family("Outro")
-
-        editor_html = render_template(
-            "modules/templates_editor.html", data=data, current_key=template_key
-        )
-
-        inspector_module = render_template(
-            "modules/templates_inspector.html",
-            data=data,
-            current_key=template_key,
-            last_end=last_end,
-            next_time=next_time,
-            is_full=is_full,
-            families=families_list,
-            types=types_list,
-            intros=intros_list,
-            outros=outros_list,
-            oob=True,
-        )
-
-        return editor_html + inspector_module
+        return templates_render_modules(template_key)
 
     @app.route("/templates/options")
     @flask_login.login_required
-    def template_options():
+    def templates_options():
         opt_type = request.args.get("type")
         if opt_type == "family":
             items = get_distinct_values("fam")
         else:
             items = get_distinct_values("type")
 
-        return "".join([f'<option value="{item}">{item}</option>' for item in items])
+        return "".join(
+            [
+                f'<option value="{escape(item)}">{escape(item)}</option>'
+                for item in items
+            ]
+        )
 
     @app.route("/templates/generate", methods=["POST"])
     @flask_login.login_required
-    def templates_generate_route():
+    def templates_generate():
         template_key = request.form.get("template_key")
         target_date = request.form.get(
             "playlist_date", datetime.date.today().strftime("%Y-%m-%d")
@@ -837,8 +1005,6 @@ def webserver():
         if not template:
             return jsonify({"error": "Template not found"}), 404
 
-        from engine import generate_playlist, load_medias
-
         medias = load_medias()
 
         result = generate_playlist(
@@ -847,12 +1013,12 @@ def webserver():
 
         playlist_items = result.get("items", [])
 
-        if not playlist_items:  # nothing was generated, so the current playlist stays untouched
-            print(
-                bcolors.WARNING
-                + datetime.datetime.now().strftime("%H:%M:%S")
-                + f" [WARN] Nothing generated for {target_date}, the playlist was not changed"
-                + bcolors.ENDC
+        if (
+            not playlist_items
+        ):  # nothing was generated, so the current playlist stays untouched
+            console_log(
+                "WARN",
+                f"Nothing generated for {target_date}, the playlist was not changed",
             )
             return "", 204
 
@@ -861,44 +1027,36 @@ def webserver():
         payload = {"channel": readid(), "date": target_date, "program": playlist_items}
 
         try:
-            push = requests.post(base, headers=headers, json=payload)
+            push = requests.post(base, headers=headers, json=payload, timeout=10)
             if push.status_code in [200, 201]:
-                session.pop("draft_playlist", None)  # the drafts belonged to the old playlist
+                session.pop(
+                    "draft_playlist", None
+                )  # the drafts belonged to the old playlist
                 session.pop("draft_deleted", None)
-                print(
-                    bcolors.OKGREEN
-                    + datetime.datetime.now().strftime("%H:%M:%S")
-                    + f" [INFO] Playlist for {target_date} successfully generated and pushed to ffplayout!"
-                    + bcolors.ENDC
+                console_log(
+                    "INFO",
+                    f"Playlist for {target_date} successfully generated and pushed to ffplayout!",
                 )
             else:
-                print(
-                    bcolors.FAIL
-                    + datetime.datetime.now().strftime("%H:%M:%S")
-                    + f" [ERROR] Failed to push playlist to ffplayout: {push.text}"
-                    + bcolors.ENDC
+                console_log(
+                    "ERROR", f"Failed to push playlist to ffplayout: {push.text}"
                 )
                 return "", 204
         except Exception as e:
-            print(
-                bcolors.FAIL
-                + datetime.datetime.now().strftime("%H:%M:%S")
-                + f" [ERROR] Playout communication error: {e}"
-                + bcolors.ENDC
-            )
+            console_log("ERROR", f"Playout communication error: {e}")
             return "", 204
 
         resp = Response("", 200)
-        resp.headers["HX-Redirect"] = f"/playout?playlist_date={target_date}"
+        resp.headers["HX-Redirect"] = (
+            f"/playout?playlist_date={target_date}&toast={quote('Playlist generated')}"
+        )
         return resp
 
-    print(
-        bcolors.OKGREEN
-        + datetime.datetime.now().strftime("%H:%M:%S")
-        + " [INFO] The webserver was successfully loaded"
-        + bcolors.ENDC
-    )
-    app.run(debug=True, port=int(readconfig()["server"]["port"]))
+    server_config = readconfig().get("server", {})
+    debug = str(server_config.get("debug", "false")).lower() == "true"
+
+    console_log("INFO", f"The webserver was successfully loaded (debug={debug})")
+    app.run(debug=debug, port=int(server_config.get("port", 5000)))
 
 
 if __name__ == "__main__":

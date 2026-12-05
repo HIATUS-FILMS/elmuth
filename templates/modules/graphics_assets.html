@@ -1,0 +1,166 @@
+{% set is_comps = (active_left_tab == 'comps') %}
+{% set logo_configured = (logo and logo.configured) %}
+<div class="flex flex-col h-full min-h-0">
+    <div class="flex items-center gap-1.5 mb-3">
+        <div class="grid grid-cols-2 gap-1 p-1 bg-zinc-950 border border-zinc-800 rounded-xl flex-1">
+            <button type="button"
+                    id="tab-comps"
+                    hx-get="/graphics/left_tab?tab=comps"
+                    hx-target="#graphics-left-panel"
+                    hx-swap="innerHTML"
+                    class="py-1.5 text-xs font-medium rounded-lg transition cursor-pointer {% if is_comps %}bg-zinc-800 text-white{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">
+                Compositions
+            </button>
+            <button type="button"
+                    id="tab-assets"
+                    hx-get="/graphics/left_tab?tab=assets"
+                    hx-target="#graphics-left-panel"
+                    hx-swap="innerHTML"
+                    class="py-1.5 text-xs font-medium rounded-lg transition cursor-pointer {% if is_comps %}text-zinc-400 hover:text-zinc-200{% else %}bg-zinc-800 text-white{% endif %}">
+                Assets
+            </button>
+        </div>
+        {% if is_comps %}
+            <button type="button"
+                    id="btn-new-comp"
+                    hx-post="/graphics/compositions/create"
+                    hx-target="#graphics-left-panel"
+                    hx-swap="innerHTML"
+                    title="New composition"
+                    class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition shrink-0 cursor-pointer">
+                <svg class="w-3.5 h-3.5"
+                     xmlns="http://www.w3.org/2000/svg"
+                     fill="none"
+                     viewBox="0 0 24 24"
+                     stroke="currentColor"
+                     stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+            </button>
+        {% else %}
+            <button type="button"
+                    id="btn-new-comp"
+                    disabled
+                    title="Available on Compositions"
+                    class="w-8 h-8 rounded-lg bg-zinc-900/40 border border-zinc-800/70 text-zinc-600 flex items-center justify-center transition shrink-0 cursor-not-allowed opacity-50">
+                <svg class="w-3.5 h-3.5"
+                     xmlns="http://www.w3.org/2000/svg"
+                     fill="none"
+                     viewBox="0 0 24 24"
+                     stroke="currentColor"
+                     stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+            </button>
+        {% endif %}
+    </div>
+    {% if not is_comps %}
+        <div id="assets-tab"
+             class="space-y-2 overflow-y-auto flex-1 text-xs text-zinc-400">
+            {% for m in medias %}
+                <div class="p-2.5 rounded-xl bg-zinc-800/40 border border-zinc-800/50 hover:border-zinc-700 transition flex items-center justify-between gap-2"
+                     draggable="true"
+                     data-filename="{{ m.filename }}">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-zinc-300 font-medium truncate">{{ m.filename }}</p>
+                        <p class="text-[10px] text-zinc-500">{{ m.type or 'N/A' }} / {{ m.fam or 'N/A' }}</p>
+                    </div>
+                    {% if active_comp_id != "logo" %}
+                        <button class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition shrink-0 cursor-pointer"
+                                hx-post="/graphics/action"
+                                hx-vals='{{ {"action": "save", "name": m.filename, "source": m.filename} | tojson }}'
+                                hx-target="#graphics-layers-panel"
+                                hx-swap="innerHTML"
+                                title="Add to composition">
+                            <svg class="w-4 h-4"
+                                 xmlns="http://www.w3.org/2000/svg"
+                                 fill="none"
+                                 viewBox="0 0 24 24"
+                                 stroke="currentColor"
+                                 stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                        </button>
+                    {% else %}
+                        <button class="w-8 h-8 rounded-lg bg-zinc-900/40 border border-zinc-800/70 text-zinc-600 flex items-center justify-center transition shrink-0 cursor-not-allowed opacity-50"
+                                disabled
+                                title="Not available for Logo">
+                            <svg class="w-4 h-4"
+                                 xmlns="http://www.w3.org/2000/svg"
+                                 fill="none"
+                                 viewBox="0 0 24 24"
+                                 stroke="currentColor"
+                                 stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                        </button>
+                    {% endif %}
+                </div>
+            {% else %}
+                <div class="p-4 text-center text-zinc-600 text-xs">
+                    No media in the database, run a scan from the playout page
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div id="comps-tab"
+             class="space-y-2 overflow-y-auto flex-1 text-xs text-zinc-400">
+            {% set is_logo_selected = (active_comp_id == 'logo') %}
+            <div hx-get="/graphics/logo/select"
+                 hx-target="#graphics-left-panel"
+                 hx-swap="innerHTML"
+                 class="p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 {% if is_logo_selected %}bg-blue-600/50 border-blue-400{% elif not logo_configured %}bg-red-950/35 border-red-700/80 hover:border-red-500{% else %}bg-zinc-800/40 border-zinc-800/50 hover:border-zinc-700{% endif %}">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <p class="font-medium truncate {% if not logo_configured %}text-red-400{% elif is_logo_selected %}text-white{% else %}text-zinc-200{% endif %}">
+                            Channel bug (Logo)
+                        </p>
+                        {% if not logo_configured %}
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/40 shrink-0">Not configured</span>
+                        {% endif %}
+                    </div>
+                    <p class="text-[10px] truncate {% if not logo_configured %}text-red-400/85{% elif is_logo_selected %}text-zinc-200{% else %}text-zinc-500{% endif %}">
+                        {% if logo_configured %}
+                            {{ logo.source.split("/")[-1] }}
+                        {% else %}
+                            Configure logo as soon as possible
+                        {% endif %}
+                    </p>
+                </div>
+                <span class="text-[10px] font-semibold shrink-0 {% if not logo_configured %}text-red-400 underline{% elif is_logo_selected %}text-white{% else %}text-zinc-400{% endif %}">
+                    {{ 'Edit' if logo_configured else 'Configure' }}
+                </span>
+            </div>
+            {% for comp in compositions %}
+                {% set is_selected = (comp.id == active_comp_id) %}
+                <div class="p-3 rounded-xl border transition flex items-center justify-between gap-2 {% if is_selected %}bg-blue-600/50 border-blue-400{% else %}bg-zinc-800/40 border-zinc-800/50 hover:border-zinc-700{% endif %}">
+                    <div hx-get="/graphics/compositions/select?comp_id={{ comp.id }}"
+                         hx-target="#graphics-left-panel"
+                         hx-swap="innerHTML"
+                         class="min-w-0 flex-1 cursor-pointer">
+                        <p class="font-medium truncate {% if is_selected %}text-white{% else %}text-zinc-200{% endif %}">{{ comp.name }}</p>
+                        <p class="text-[10px] {% if is_selected %}text-zinc-200{% else %}text-zinc-500{% endif %}">{{ comp.subtitle }}</p>
+                    </div>
+                    {% if compositions | length > 1 %}
+                        <button class="w-7 h-7 rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 flex items-center justify-center transition shrink-0 cursor-pointer"
+                                hx-post="/graphics/compositions/delete"
+                                hx-vals='{"comp_id": "{{ comp.id }}"}'
+                                hx-target="#graphics-left-panel"
+                                hx-swap="innerHTML"
+                                hx-confirm="Delete this composition?"
+                                title="Delete composition">
+                            <svg class="w-3.5 h-3.5"
+                                 xmlns="http://www.w3.org/2000/svg"
+                                 fill="none"
+                                 viewBox="0 0 24 24"
+                                 stroke="currentColor"
+                                 stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>

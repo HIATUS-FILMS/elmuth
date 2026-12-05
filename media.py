@@ -1,13 +1,11 @@
 # This is the media asset manager part of elmuth
 
-import datetime
-import json
 import os
 import sqlite3
 
 import requests
 
-from bcolors import bcolors
+from bcolors import console_log
 from ffplayout import (
     ffheaders,
     readaddress,
@@ -16,16 +14,13 @@ from ffplayout import (
 
 db = "databases/medias.db"
 
+# the files elmuth can put in a playlist or in a graphics layer
+MEDIA_EXTENSIONS = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".png", ".avif", ".gif")
+
 
 def connect_db():
     connect = sqlite3.connect(db)
     connect.row_factory = sqlite3.Row
-    print(
-        bcolors.OKGREEN
-        + datetime.datetime.now().strftime("%H:%M:%S")
-        + " [INFO] The media database was successfully loaded"
-        + bcolors.ENDC
-    )
     return connect
 
 
@@ -46,11 +41,14 @@ def init_db():
             storage TEXT,
             firstaired TEXT,
             lastaired TEXT,
-            present INTEGER DEFAULT 1
+            present INTEGER DEFAULT 1,
+            width INTEGER DEFAULT 0,
+            height INTEGER DEFAULT 0
             )
     """)
     connect.commit()
     connect.close()
+    console_log("INFO", "The media database was successfully loaded")
     migrate_db()
 
 
@@ -59,45 +57,68 @@ def migrate_db():
     cols = {r["name"] for r in connect.execute("PRAGMA table_info(media)")}
     if "duration" not in cols:
         connect.execute("ALTER TABLE media ADD COLUMN duration REAL")
+    if "width" not in cols:
+        connect.execute("ALTER TABLE media ADD COLUMN width INTEGER DEFAULT 0")
+    if "height" not in cols:
+        connect.execute("ALTER TABLE media ADD COLUMN height INTEGER DEFAULT 0")
     connect.commit()
     connect.close()
 
 
-def write_db(name, path, length, duration):
+def write_db(name, path, length, duration, width=0, height=0):
+    connect = connect_db()
     try:
-        with connect_db() as authdb:
-            authdb.execute(
-                """INSERT INTO media (filename, filepath, length, duration) VALUES (?, ?, ?, ?)
+        with connect:
+            connect.execute(
+                """INSERT INTO media (filename, filepath, length, duration, width, height) VALUES (?, ?, ?, ?, ?, ?)
                    ON CONFLICT(filename) DO UPDATE SET
                        filepath = excluded.filepath,
                        length = excluded.length,
-                       duration = excluded.duration""",
-                (name, path, length, float(duration)),
+                       duration = excluded.duration,
+                       width = excluded.width,
+                       height = excluded.height""",
+                (name, path, length, float(duration), int(width), int(height)),
             )
     except Exception as e:
-        print(f"An error occured while writing the media:{e}")
+        console_log("ERROR", f"An error occurred while writing the media : {e}")
+    finally:
+        connect.close()
+
+
+def get_known_size(name):  # size already in the database, the png is not downloaded again
+    connect = connect_db()
+    row = connect.execute(
+        "SELECT width, height FROM media WHERE filename = ?", (name,)
+    ).fetchone()
+    connect.close()
+    if row and row["width"] > 0 and row["height"] > 0:
+        return row["width"], row["height"]
+    return None
 
 
 def get_data(source_path):
-    headers = ffheaders()
-    headers["Content-Type"] = "application/json"
-
     url = readaddress() + "/api/file/" + readid() + "/browse"
 
     payload = {"source": source_path, "folders_only": False}
 
-    data = requests.post(url, headers=headers, data=json.dumps(payload))
+    data = requests.post(url, headers=ffheaders(), json=payload, timeout=30)
 
     if data.status_code == 200:
         return data.json()
     else:
-        print(
-            bcolors.FAIL
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + f" [ERROR] API error {data.status_code} for the path {source_path}"
-            + bcolors.ENDC
-        )
+        console_log("ERROR", f"API error {data.status_code} for the path {source_path}")
         return {}
+
+
+def format_length(duration_sec):  # 75 gives 01:15, one hour or more gives 01:01:15
+    total_seconds = int(duration_sec)
+    hours = total_seconds // 3600
+    minutes = (total_seconds % 3600) // 60
+    seconds = total_seconds % 60
+
+    if hours > 0:
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes:02d}:{seconds:02d}"
 
 
 def media_agent(path_current=""):
@@ -109,34 +130,29 @@ def media_agent(path_current=""):
     for file in files:
         name = file.get("name")
 
-        if name.endswith((".mp4", ".mkv", ".avi")):
-            print(
-                bcolors.OKBLUE
-                + datetime.datetime.now().strftime("%H:%M:%S")
-                + f" [INFO] The file {name} has been found in {path_current}"
-                + bcolors.ENDC
-            )
+        if name.lower().endswith(MEDIA_EXTENSIONS):
+            console_log("INFO", f"The file {name} has been found in {path_current}")
 
             duration_sec = file.get("duration", 0)
+            width, height = 0, 0
 
-            total_seconds = int(duration_sec)
-            hours = total_seconds // 3600
-            minutes = (total_seconds % 3600) // 60
-            seconds = total_seconds % 60
+            if name.lower().endswith(".png"):
+                width, height = get_known_size(name) or get_image_size(
+                    path_current, name
+                )
 
-            if hours > 0:
-                length_formatted = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-            else:
-                length_formatted = f"{minutes:02d}:{seconds:02d}"
-
-            write_db(name, path_current, length_formatted, duration_sec)
+            write_db(
+                name,
+                path_current,
+                format_length(duration_sec),
+                duration_sec,
+                width,
+                height,
+            )
 
         else:
-            print(
-                bcolors.FAIL
-                + datetime.datetime.now().strftime("%H:%M:%S")
-                + f" [INFO] The file {name} is not compatible (Wrong file extension)"
-                + bcolors.ENDC
+            console_log(
+                "WARN", f"The file {name} is not compatible (Wrong file extension)"
             )
 
     for folder in folders:
@@ -146,11 +162,50 @@ def media_agent(path_current=""):
         else:
             path_new = folder
 
-        print(
-            bcolors.OKGREEN
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + f" [INFO] Scanning {path_new}"
-            + bcolors.ENDC
-        )
+        console_log("INFO", f"Scanning {path_new}")
 
         media_agent(path_new)
+
+
+def get_image_size(path_current, name):  # width and height of a png, 0 if unknown
+    try:
+        token_url = f"{readaddress()}/api/file/{readid()}/access-token"
+        file_path = (
+            f"/tv-media/{path_current}/{name}" if path_current else f"/tv-media/{name}"
+        )
+
+        token_resp = requests.post(
+            token_url, headers=ffheaders(), json={"filename": file_path}, timeout=5
+        )
+
+        if token_resp.status_code != 200:
+            console_log(
+                "ERROR",
+                f"Unable to get the access token for {name} ({token_resp.status_code})",
+            )
+            return 0, 0
+
+        token = token_resp.json().get("access")
+
+        image_url = f"{readaddress()}/file/{readid()}{file_path}?access={token}"
+
+        # the size is in the first 24 bytes of a png
+        with requests.get(image_url, timeout=5, stream=True) as response:
+            if response.status_code != 200:
+                console_log(
+                    "ERROR", f"Unable to download {name} ({response.status_code})"
+                )
+                return 0, 0
+
+            header = response.raw.read(24)
+
+        if header[:8] == b"\x89PNG\r\n\x1a\n":
+            width = int.from_bytes(header[16:20], "big")
+            height = int.from_bytes(header[20:24], "big")
+            return width, height
+
+        console_log("ERROR", f"The file {name} is not a valid png")
+
+    except Exception as e:
+        console_log("ERROR", f"Image analyze error {name} : {e}")
+    return 0, 0
