@@ -25,6 +25,9 @@ DAY_CODES = [
     "Su",
 ]  # same codes as the preferred days of the templates
 
+STILL_IMAGE_EXTENSIONS = (".png",)
+STILL_DEFAULT_DURATION_MS = 500  # 500ms base duration for still images, stretched via "out"
+
 # defining the engine values (in seconds, can be overridden by the "engine" part of config.json)
 
 default_config = {
@@ -135,6 +138,12 @@ def load_medias(
                         approximate = True
                     except ValueError:
                         duration_ms = 0
+
+                if duration_ms <= 0 and str(row["filename"]).lower().endswith(
+                    STILL_IMAGE_EXTENSIONS
+                ):  # gives png stills a 1s base duration so they can be stretched
+                    duration_ms = STILL_DEFAULT_DURATION_MS
+                    approximate = False
 
                 medias.append(
                     {
@@ -278,31 +287,67 @@ def filler_sequence(
     state, gap_ms
 ):  # fillers adding up to exactly gap_ms, or None if there is no filler
     settings = state["settings"]
+    moving_pool = state["moving_fillers"] + state.get("jingles", [])
+    max_still_ms = min(settings["hold"], 3000)
+
+    if moving_pool:
+        orig_moving = state["moving_fillers"]
+        state["moving_fillers"] = moving_pool
+        try:
+            min_moving = min(filler["duration_ms"] for filler in moving_pool)
+            still_filler = (
+                state["random_generator"].choice(state["still_fillers"])
+                if state["still_fillers"]
+                else None
+            )
+
+            # Still is only for small catch-up (a few ms up to 3s max), never as main filler
+            if still_filler is not None and gap_ms <= max_still_ms and gap_ms < min_moving:
+                return [{"media": still_filler, "out_ms": gap_ms}]
+
+            # Prioritize moving fillers / jingles whenever they fit
+            if gap_ms >= min_moving:
+                lead_still_ms = min(max_still_ms, max(0, (gap_ms - min_moving) // 4)) if still_filler and gap_ms > min_moving + max_still_ms else 0
+                body_budget = min(gap_ms - lead_still_ms, settings["body_max"])
+                chain, _ = filler_chain(state, body_budget, True)
+                chain_total = sum(filler["out_ms"] for filler in chain)
+                leftover = gap_ms - lead_still_ms - chain_total
+
+                seq = []
+                if lead_still_ms > 0:
+                    seq.append({"media": still_filler, "out_ms": lead_still_ms})
+                seq.extend(chain)
+
+                while leftover > 0:
+                    if leftover >= min_moving:
+                        extra_chain, _ = filler_chain(state, min(leftover, settings["body_max"]), True)
+                        extra_total = sum(filler["out_ms"] for filler in extra_chain)
+                        if extra_total > 0:
+                            seq.extend(extra_chain)
+                            leftover -= extra_total
+                            continue
+                    if still_filler is not None and leftover <= max_still_ms:
+                        seq.append({"media": still_filler, "out_ms": leftover})
+                        leftover = 0
+                    elif still_filler is not None:
+                        # Cap still catch-up to max_still_ms and continue with moving/jingle if possible
+                        take_still = min(max_still_ms, leftover)
+                        seq.append({"media": still_filler, "out_ms": take_still})
+                        leftover -= take_still
+                    else:
+                        extra_chain, _ = filler_chain(state, leftover, True)
+                        seq.extend(extra_chain)
+                        leftover = 0
+                return seq
+
+            chain, _ = filler_chain(state, gap_ms, True)
+            return chain
+        finally:
+            state["moving_fillers"] = orig_moving
 
     if state["still_fillers"]:
         still_filler = state["random_generator"].choice(state["still_fillers"])
-        moving_durations = [filler["duration_ms"] for filler in state["moving_fillers"]]
-
-        if moving_durations and gap_ms >= 2 * settings["hold"] + min(
-            moving_durations
-        ):  # logo, moving fillers, logo
-            chain, time_left = filler_chain(
-                state, min(gap_ms - 2 * settings["hold"], settings["body_max"]), False
-            )
-            chain_total = sum(filler["out_ms"] for filler in chain)
-            end_logo_ms = (
-                gap_ms - settings["hold"] - chain_total
-            )  # the end logo takes everything that is left
-            return (
-                [{"media": still_filler, "out_ms": settings["hold"]}]
-                + chain
-                + [{"media": still_filler, "out_ms": end_logo_ms}]
-            )
-        return [{"media": still_filler, "out_ms": gap_ms}]  # only the logo, stretched
-
-    if state["moving_fillers"]:
-        chain, time_left = filler_chain(state, gap_ms, True)
-        return chain
+        return [{"media": still_filler, "out_ms": min(gap_ms, max_still_ms)}] if gap_ms > max_still_ms else [{"media": still_filler, "out_ms": gap_ms}]
     return None
 
 
@@ -367,27 +412,40 @@ def order_candidates(
 
 
 def fit_programs(
-    state, ordered_programs, available_ms, strict_order, hard_cut
+    state, ordered_programs, available_ms, strict_order, hard_cut, allow_repeat=False
 ):  # chooses the programs of a block for one order
     settings = state["settings"]
     programs_chosen = []
     chosen_total = 0
     programs_left = []
 
-    for program_index, program in enumerate(ordered_programs):
-        if (
-            chosen_total
-            + program["duration_ms"]
-            + (len(programs_chosen) + 1) * settings["gap_min"]
-            <= available_ms
-        ):  # the program fits with its gap
-            programs_chosen.append({"media": program, "out_ms": program["duration_ms"]})
-            chosen_total += program["duration_ms"]
-        else:
-            programs_left.append(program)
-            if strict_order:  # strict order never skips a program
-                programs_left.extend(ordered_programs[program_index + 1 :])
-                break
+    while ordered_programs:
+        added_in_pass = False
+        programs_left = []
+        for program_index, program in enumerate(ordered_programs):
+            if (
+                programs_chosen
+                and programs_chosen[-1]["media"]["filename"] == program["filename"]
+                and len(ordered_programs) > 1
+            ):
+                programs_left.append(program)
+                continue
+            if (
+                chosen_total
+                + program["duration_ms"]
+                + (len(programs_chosen) + 1) * settings["gap_min"]
+                <= available_ms
+            ):  # the program fits with its gap
+                programs_chosen.append({"media": program, "out_ms": program["duration_ms"]})
+                chosen_total += program["duration_ms"]
+                added_in_pass = True
+            else:
+                programs_left.append(program)
+                if strict_order:  # strict order never skips a program
+                    programs_left.extend(ordered_programs[program_index + 1 :])
+                    break
+        if not allow_repeat or not added_in_pass:
+            break
 
     cut_media = None
     if hard_cut and programs_left:
@@ -489,6 +547,7 @@ def run_block(state, block):  # generates one block of the template
     exclude_recent = (
         block_options.get("recent_policy", "exclude_recent") == "exclude_recent"
     )
+    allow_repeat = not exclude_recent
 
     # candidates of the block
     candidate_programs = [
@@ -518,7 +577,7 @@ def run_block(state, block):  # generates one block of the template
         )
 
     programs_found = len(candidate_programs)
-    if state["options"]["no_repeat_day"]:  # removes what was already aired today
+    if state["options"]["no_repeat_day"] and not allow_repeat:  # removes what was already aired today
         candidate_programs = [
             program
             for program in candidate_programs
@@ -567,7 +626,12 @@ def run_block(state, block):  # generates one block of the template
     best_plan = None
     for ordered_programs in order_candidates(state, candidate_programs, playback_mode):
         plan = fit_programs(
-            state, ordered_programs, available_ms, playback_mode == "strict", hard_cut
+            state,
+            ordered_programs,
+            available_ms,
+            playback_mode == "strict",
+            hard_cut,
+            allow_repeat,
         )
         if best_plan is None or plan["score"] < best_plan["score"]:
             best_plan = plan
@@ -717,7 +781,15 @@ def generate_playlist(
         "no_filler_warned": False,
     }
 
-    usable_medias = [media for media in medias if media["duration_ms"] > 0]
+    usable_medias = []
+    for media in medias:
+        if media["duration_ms"] > 0:
+            usable_medias.append(media)
+        elif str(media["filename"]).lower().endswith(STILL_IMAGE_EXTENSIONS):  # keeps png stills even without duration in db
+            media_copy = dict(media)
+            media_copy["duration_ms"] = STILL_DEFAULT_DURATION_MS
+            usable_medias.append(media_copy)
+
     if len(usable_medias) < len(medias):
         engine_warn(
             state,
@@ -741,6 +813,9 @@ def generate_playlist(
     ]
     state["moving_fillers"] = [
         media for media in fillers if media["fam"].lower() not in stretch_families
+    ]
+    state["jingles"] = [
+        media for media in usable_medias if media["type"].lower() == jingle_type
     ]
 
     template_blocks = template.get("blocks", [])

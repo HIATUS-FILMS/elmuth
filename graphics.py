@@ -8,6 +8,7 @@ import requests
 from flask import jsonify, render_template, request, session, make_response
 
 from bcolors import console_log
+from media import fetch_media
 from ffplayout import ffheaders, readaddress, readid
 
 MAX_LAYERS = 8
@@ -19,6 +20,10 @@ MEDIA_LIMIT = 50
 
 def to_int(value):
     return int(float(value or 0))
+
+
+def even_size(value):  # ffplayout only accepts even sizes between 2 and 8192
+    return max(2, min(8192, 2 * round(float(value) / 2)))
 
 
 def parse_size(value):
@@ -264,6 +269,12 @@ def normalize_layers(layers):
             settings["position_x"] = 0
             settings["position_y"] = 0
 
+        # ffplayout renders with `size`, the width and height fields can be stale
+        size = settings.get("size")
+        if isinstance(size, (list, tuple)) and len(size) >= 2:
+            settings["width"] = size[0]
+            settings["height"] = size[1]
+
         if "z_index" not in settings:
             settings["z_index"] = layer.get("z_index", 0)
         if "opacity" not in settings:
@@ -340,6 +351,12 @@ def graphics_send(action, layer_id=None, name="", settings=None):
         if existing_layer and isinstance(existing_layer.get("settings"), dict):
             merged_settings.update(existing_layer["settings"])
         if isinstance(settings, dict):
+            settings = dict(settings)
+            if "width" in settings and "height" in settings:
+                settings["size"] = [
+                    even_size(settings["width"]),
+                    even_size(settings["height"]),
+                ]
             merged_settings.update(settings)
 
         payload["name"] = (
@@ -404,7 +421,23 @@ def get_compositions():
             }
         ]
         session.modified = True
-    return session["graphics_compositions"]
+
+    compositions = session["graphics_compositions"]
+    seen = set()
+    for comp in compositions:
+        if comp.get("id") in seen:
+            comp["id"] = new_comp_id(compositions)
+            session.modified = True
+        seen.add(comp.get("id"))
+    return compositions
+
+
+def new_comp_id(compositions):  # first comp-N not used yet, deleting a comp does not reuse an id
+    used = {comp.get("id") for comp in compositions}
+    num = len(compositions) + 1
+    while f"comp-{num}" in used:
+        num += 1
+    return f"comp-{num}"
 
 
 def get_active_comp():
@@ -416,6 +449,21 @@ def get_active_comp():
     session["active_comp_id"] = compositions[0]["id"]
     session.modified = True
     return compositions[0]
+
+
+def probe_media_size(source):  # width and height read by ffplayout, 0, 0 if unknown
+    url = f"{readaddress()}/api/file/{readid()}/media-info"
+    try:
+        response = requests.post(
+            url, headers=ffheaders(), json={"source": source}, timeout=10
+        )
+        if response.status_code == 200:
+            data = response.json()
+            if data.get("width") and data.get("height"):
+                return int(data["width"]), int(data["height"])
+    except Exception as e:
+        console_log("WARN", f"Unable to read the size of {source} : {e}")
+    return 0, 0
 
 
 def get_left_tab():
@@ -457,6 +505,12 @@ def layers_response(draft):
 
 
 def save_draft_and_comp(draft, dirty=True):
+    for layer in draft.get("layers", []):
+        settings = layer.get("settings") or {}
+        if "width" in settings and "height" in settings:
+            settings["width"] = even_size(settings["width"])
+            settings["height"] = even_size(settings["height"])
+
     draft["dirty"] = dirty
     session["draft_graphics"] = draft
 
@@ -600,8 +654,13 @@ def graphics_register(app):
             layer_settings["position"] = [pos_x, pos_y]
             layer_settings["opacity"] = opacity
             layer_settings["z_index"] = z_index
+            old_width = layer_settings.get("width") or 0
+            old_height = layer_settings.get("height") or 0
             if width_num is not None:
                 layer_settings["width"] = width_num
+                if old_width > 0 and old_height > 0:
+                    # the ratio is locked, so the height comes from the width
+                    height_num = max(1, round(width_num * old_height / old_width))
             elif "width" not in layer_settings:
                 layer_settings["width"] = canvas.get("width", DEFAULT_WIDTH)
             if height_num is not None:
@@ -620,6 +679,12 @@ def graphics_register(app):
 
             if 1 <= new_id <= MAX_LAYERS and len(layers) < MAX_LAYERS:
                 real_width, real_height = get_media_size(source) if source else (0, 0)
+                if source and not real_width:
+                    real_width, real_height = probe_media_size(source)
+                if real_width:
+                    # the ratio of the file is locked, the height follows the width
+                    width_num = width_num or real_width
+                    height_num = max(1, round(width_num * real_height / real_width))
                 layers.append(
                     {
                         "layer": new_id,
@@ -710,7 +775,7 @@ def graphics_register(app):
         compositions = get_compositions()
         active_comp = get_active_comp()
         next_num = len(compositions) + 1
-        new_id = f"comp-{next_num}"
+        new_id = new_comp_id(compositions)
 
         new_comp = {
             "id": new_id,
@@ -738,6 +803,93 @@ def graphics_register(app):
                 render_template("modules/graphics_layers.html", graphics=graphics_data)
             )
         )
+
+    @app.route("/graphics/compositions/play", methods=["POST"])
+    @flask_login.login_required
+    def graphics_composition_play():
+        comp_id = request.form.get("comp_id", "")
+        compositions = get_compositions()
+        comp = next((c for c in compositions if c.get("id") == comp_id), None)
+        if comp is None:
+            return "", 404
+
+        active_id = session.get("active_comp_id")
+        is_active = comp_id == active_id
+
+        # the active comp is played from the draft, the others from their saved layers
+        draft = get_draft_graphics() if is_active else None
+        draft_layers = draft.get("layers", []) if is_active else comp.get("layers", [])
+
+        # a composition on air is stopped, otherwise it is taken
+        stopping = comp.get("running", False)
+        all_ok = True
+        for layer in draft_layers:
+            layer_id = layer.get("layer")
+            if stopping:
+                if not layer.get("running"):
+                    continue
+                ok = graphics_send("stop", layer_id)
+                if ok:
+                    layer["running"] = False
+                    layer["active"] = False
+            else:
+                if layer.get("visible") is False:
+                    continue
+
+                layer_name = layer.get("name") or f"Layer {layer_id}"
+                layer_settings = dict(layer.get("settings") or {})
+                pos_x = to_int(layer_settings.get("position_x", 0))
+                pos_y = to_int(layer_settings.get("position_y", 0))
+                layer_settings["position"] = [pos_x, pos_y]
+                layer_settings["position_x"] = pos_x
+                layer_settings["position_y"] = pos_y
+
+                ok = graphics_send("take", layer_id, layer_name, layer_settings)
+                if ok:
+                    layer["running"] = True
+                    layer["active"] = True
+            all_ok = all_ok and ok
+
+        comp["running"] = any(layer.get("running") for layer in draft_layers)
+
+        if is_active:
+            draft.pop("error", None)
+            draft["running"] = comp["running"]
+            if not all_ok:
+                draft["error"] = (
+                    "Some layers could not be stopped"
+                    if stopping
+                    else "Some layers could not be played"
+                )
+            save_draft_and_comp(draft, dirty=not all_ok)
+        else:
+            session["graphics_compositions"] = compositions
+            session.modified = True
+
+        response = render_comps_tab(get_logo_status(), compositions, active_id)
+        if is_active:
+            response += canvas_oob(draft) + layers_oob(
+                render_template("modules/graphics_layers.html", graphics=draft)
+            )
+        return response
+
+    @app.route("/graphics/preview", methods=["GET"])
+    @flask_login.login_required
+    def graphics_preview():
+        source = request.args.get("source", "")
+        ext = os.path.splitext(source.lower())[1]
+        mimetypes = {".png": "image/png", ".gif": "image/gif", ".avif": "image/avif"}
+        if ext not in mimetypes or ".." in source:
+            return "", 404
+
+        content = fetch_media(source)
+        if content is None:
+            return "", 404
+
+        response = make_response(content)
+        response.headers["Content-Type"] = mimetypes[ext]
+        response.headers["Cache-Control"] = "private, max-age=300"
+        return response
 
     @app.route("/graphics/compositions/select", methods=["GET"])
     @flask_login.login_required

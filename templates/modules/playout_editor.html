@@ -1,5 +1,5 @@
 <table class="w-full text-center border-collapse table-auto">
-    <thead>
+    <thead class="sticky top-0 bg-zinc-900 z-10">
         <tr>
             <th class="py-2">Playlist</th>
             <th class="py-2">Airing time</th>
@@ -13,54 +13,38 @@
     </thead>
     <tbody>
         {% for item in playlist %}
-            <tr class="hover:bg-zinc-800/30 transition-colors cursor-pointer has-[:checked]:bg-blue-600/50 {% if item.pending_delete %}hidden{% endif %}"
+            {% set title = item.title or item.source.split('/')[-1] %}
+            <tr class="hover:bg-zinc-800/30 cursor-pointer has-[:checked]:bg-blue-600/50 {% if item.pending_delete %}hidden{% endif %}"
                 data-source="{{ item.source }}"
                 data-index="{{ loop.index0 }}"
-                data-title="{{ item.title | default(item.source.split('/')[-1]) }}">
+                data-title="{{ title }}">
                 <td class="py-2 relative">
                     <input type="radio"
                            name="selected"
                            id="pl-{{ loop.index0 }}"
                            value="playlist:{{ loop.index0 }}"
                            class="sr-only"
-                           hx-get="/playout/inspect?name={{ (item.title | default(item.source.split('/')[-1])) | urlencode }}"
+                           hx-get="/playout/inspect?name={{ title | urlencode }}"
                            hx-trigger="change"
                            hx-target="#inspector-content"
                            hx-swap="outerHTML">
-                    <label for="pl-{{ loop.index0 }}" class="block cursor-pointer">{{ selected_date }}</label>
-                </td>
-                <td class="py-2">
-                    <label for="pl-{{ loop.index0 }}"
-                           class="block cursor-pointer">{{ item.start_time | default("--:--:--") }}</label>
-                </td>
-                <td class="py-2 max-w-[200px] truncate px-2"
-                    title="{{ item.title | default(item.source.split('/')[-1]) }}">
-                    <label for="pl-{{ loop.index0 }}"
-                           class="block cursor-pointer truncate">{{ item.title | default(item.source.split('/')[-1]) }}</label>
-                </td>
-                <td class="py-2">
-                    <label for="pl-{{ loop.index0 }}"
-                           class="block cursor-pointer">{{ item.formatted_duration | default("00:00") }}</label>
-                </td>
-                <td class="py-2">
-                    <label for="pl-{{ loop.index0 }}" class="block cursor-pointer">{{ item.type or 'N/A' }}</label>
-                </td>
-                <td class="py-2">
-                    <label for="pl-{{ loop.index0 }}" class="block cursor-pointer">{{ item.fam or 'N/A' }}</label>
-                </td>
-                <td class="py-2 max-w-[150px] truncate px-2"
-                    title="{{ item.description | default("...") }}">
-                    <label for="pl-{{ loop.index0 }}"
-                           class="block cursor-pointer truncate">{{ item.description or '...' }}</label>
-                </td>
-                <td class="py-2">
-                    <label for="pl-{{ loop.index0 }}" class="block cursor-pointer">
-                        {% if item.missing or item.error %}
-                            <span class="text-red-500 font-medium">File missing</span>
-                        {% else %}
-                            <span class="text-zinc-600">-</span>
-                        {% endif %}
+                    <label for="pl-{{ loop.index0 }}" class="contents cursor-pointer">
+                        <span>{{ selected_date }}</span>
                     </label>
+                </td>
+                <td class="py-2">{{ item.start_time or "--:--:--" }}</td>
+                <td class="py-2 max-w-[200px] truncate px-2" title="{{ title }}">{{ title }}</td>
+                <td class="py-2">{{ item.formatted_duration or "00:00" }}</td>
+                <td class="py-2">{{ item.type or 'N/A' }}</td>
+                <td class="py-2">{{ item.fam or 'N/A' }}</td>
+                <td class="py-2 max-w-[150px] truncate px-2"
+                    title="{{ item.description or '...' }}">{{ item.description or '...' }}</td>
+                <td class="py-2">
+                    {% if item.missing or item.error %}
+                        <span class="text-red-500 font-medium">File missing</span>
+                    {% else %}
+                        <span class="text-zinc-600">-</span>
+                    {% endif %}
                 </td>
             </tr>
         {% else %}

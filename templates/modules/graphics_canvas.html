@@ -110,7 +110,12 @@
                                 width: {{ (layer_width / graphics.canvas.width * 100) }}%;
                                 height: {{ (layer_height / graphics.canvas.height * 100) }}%;
                                 opacity: {{ layer_opacity }}">
-                        {% if not is_logo %}
+                        {% set src = layer.settings.source or '' %}
+                        {% if src.lower().endswith(('.png', '.gif', '.avif')) %}
+                            <img src="/graphics/preview?source={{ src | urlencode }}"
+                                 alt=""
+                                 class="w-full h-full object-fill pointer-events-none select-none">
+                        {% elif not is_logo %}
                             <div class="flex items-center justify-center w-full h-full overflow-hidden pointer-events-none">
                                 <span class="text-[10px] text-blue-300/60 truncate px-2">
                                     {{ layer.settings.source.split("/")[-1] if layer.settings.source else 'Empty Layer' }}

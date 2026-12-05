@@ -58,6 +58,7 @@
         <div id="assets-tab"
              class="space-y-2 overflow-y-auto flex-1 text-xs text-zinc-400">
             {% for m in medias %}
+                {% set source = (m.filepath ~ '/' ~ m.filename) if m.filepath else m.filename %}
                 <div class="p-2.5 rounded-xl bg-zinc-800/40 border border-zinc-800/50 hover:border-zinc-700 transition flex items-center justify-between gap-2"
                      draggable="true"
                      data-filename="{{ m.filename }}">
@@ -68,7 +69,7 @@
                     {% if active_comp_id != "logo" %}
                         <button class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition shrink-0 cursor-pointer"
                                 hx-post="/graphics/action"
-                                hx-vals='{{ {"action": "save", "name": m.filename, "source": m.filename} | tojson }}'
+                                hx-vals='{{ {"action": "save", "name": m.filename, "source": source} | tojson }}'
                                 hx-target="#graphics-layers-panel"
                                 hx-swap="innerHTML"
                                 title="Add to composition">
@@ -139,8 +140,28 @@
                          hx-swap="innerHTML"
                          class="min-w-0 flex-1 cursor-pointer">
                         <p class="font-medium truncate {% if is_selected %}text-white{% else %}text-zinc-200{% endif %}">{{ comp.name }}</p>
-                        <p class="text-[10px] {% if is_selected %}text-zinc-200{% else %}text-zinc-500{% endif %}">{{ comp.subtitle }}</p>
+                        <p class="text-[10px] {% if is_selected %}text-zinc-200{% else %}text-zinc-500{% endif %}">{{ 'On air' if comp.running else comp.subtitle }}</p>
                     </div>
+                    <button type="button"
+                            hx-post="/graphics/compositions/play"
+                            hx-vals='{"comp_id": "{{ comp.id }}"}'
+                            hx-target="#graphics-left-panel"
+                            hx-swap="innerHTML"
+                            title="{{ 'Stop composition' if comp.running else 'Play composition' }}"
+                            class="w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition shrink-0 cursor-pointer">
+                        <svg class="w-3.5 h-3.5"
+                             xmlns="http://www.w3.org/2000/svg"
+                             fill="none"
+                             viewBox="0 0 24 24"
+                             stroke="currentColor"
+                             stroke-width="2">
+                            {% if comp.running %}
+                                <rect x="6" y="6" width="12" height="12" rx="1" />
+                            {% else %}
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 4l14 8-14 8V4z" />
+                            {% endif %}
+                        </svg>
+                    </button>
                     {% if compositions | length > 1 %}
                         <button class="w-7 h-7 rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 flex items-center justify-center transition shrink-0 cursor-pointer"
                                 hx-post="/graphics/compositions/delete"

@@ -64,22 +64,6 @@ def get_deleted(date):
         return data.get("indices", [])
     return []
 
-
-def add_media_info(items):
-
-    connect = connect_db()
-    for item in items:
-        filename = item["source"].split("/")[-1]
-        row = connect.execute(
-            "SELECT type, fam, description FROM media WHERE filename = ?", (filename,)
-        ).fetchone()
-        if row:
-            item["type"] = row["type"]
-            item["fam"] = row["fam"]
-            item["description"] = row["description"]
-    connect.close()
-
-
 def get_day_start_seconds():  # gets the start of the playlist from the config, ffplayout starts its playlists at day_start
     try:
         day_start = readconfig().get("ffplayout", {}).get("day_start", "00:00:00")
@@ -150,28 +134,6 @@ def find_current_index(
         key=lambda position: abs(planned_starts[position] - get_playing_seconds()),
     )
 
-
-def get_planned_starts(
-    items,
-):  # planned start of every item, from the start of the playlist
-    planned_clock = get_day_start_seconds()
-    planned_starts = []
-    for item in items:
-        planned_starts.append(planned_clock)
-        if not item.get("pending_delete"):  # an item about to be deleted takes no time
-            planned_clock += get_item_length(item)
-    return planned_starts
-
-
-def add_airing_times(items, date):  # estimates the airing time of every item
-    planned_clock = get_day_start_seconds()
-    planned_starts = []
-    for item in items:  # planned times, from the start of the playlist
-        planned_starts.append(planned_clock)
-        if not item.get("pending_delete"):
-            planned_clock += get_item_length(item)
-    start_times = list(planned_starts)
-
     if (
         date == get_playing_date()
     ):  # the playlist is on air, so the estimate starts from what is playing now
@@ -224,6 +186,88 @@ def get_distinct_values(column):
     connect.close()
     return [row[0] for row in rows]
 
+def get_media_lookup():
+    lookup = {}
+    connect = connect_db()
+    try:
+        rows = connect.execute(
+            "SELECT filename, type, fam, description FROM media"
+        ).fetchall()
+        for row in rows:
+            lookup[row["filename"]] = row
+    finally:
+        connect.close()
+    return lookup
+
+
+def add_media_info(items, media_lookup=None):
+    if media_lookup is None:
+        media_lookup = get_media_lookup()
+
+    for item in items:
+        source = item.get("source", "")
+        filename = source.split("/")[-1]
+        row = media_lookup.get(filename)
+        if row:
+            item["type"] = row["type"]
+            item["fam"] = row["fam"]
+            item["description"] = row["description"]
+
+
+def get_planned_starts(items, day_start_seconds=None):
+    if day_start_seconds is None:
+        day_start_seconds = get_day_start_seconds()
+
+    planned_clock = day_start_seconds
+    planned_starts = []
+    for item in items:
+        planned_starts.append(planned_clock)
+        if not item.get("pending_delete"):
+            planned_clock += get_item_length(item)
+    return planned_starts
+
+
+def add_airing_times(items, date):
+    day_start_seconds = get_day_start_seconds()
+    planned_starts = get_planned_starts(items, day_start_seconds)
+    start_times = list(planned_starts)
+
+    if date == get_playing_date():
+        try:
+            current_media = getinfo_current_media()
+            current_index = (
+                find_current_index(items, current_media, planned_starts)
+                if current_media
+                else None
+            )
+            if current_index is not None and "elapsed" in current_media:
+                elapsed = float(current_media["elapsed"])
+                now_seconds = get_playing_seconds()
+                start_times[current_index] = now_seconds - elapsed
+                clock = now_seconds + max(
+                    get_item_length(items[current_index]) - elapsed, 0
+                )
+                for position in range(current_index + 1, len(items)):
+                    start_times[position] = clock
+                    if not items[position].get("pending_delete"):
+                        clock += get_item_length(items[position])
+        except Exception as e:
+            print(
+                bcolors.FAIL
+                + datetime.datetime.now().strftime("%H:%M:%S")
+                + f" [ERROR] Error reading the current media : {e}"
+                + bcolors.ENDC
+            )
+
+    for position, item in enumerate(items):
+        if item.get("pending_delete"):
+            item["start_time"] = "--:--:--"
+            continue
+        total_seconds = int(start_times[position]) % 86400
+        item["start_time"] = (
+            f"{total_seconds // 3600:02d}:{(total_seconds % 3600) // 60:02d}:{total_seconds % 60:02d}"
+        )
+
 
 def prepare_items(api_items, date):
     deleted = get_deleted(date)
@@ -233,11 +277,10 @@ def prepare_items(api_items, date):
         items.append(item)
     items = items + session.get("draft_playlist", [])
     add_airing_times(items, date)
-    add_media_info(items)
+    add_media_info(items, get_media_lookup())
     for item in items:
         format_duration(item)
     return items
-
 
 def playlist_register(app):
 

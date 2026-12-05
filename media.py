@@ -167,11 +167,41 @@ def media_agent(path_current=""):
         media_agent(path_new)
 
 
+def media_file_path(source):  # path ffplayout opens, source is relative to the storage
+    source = source.removeprefix("/tv-media/").lstrip("/")
+    return f"/tv-media/{source}"
+
+
+def fetch_media(source, timeout=5):  # bytes of a media file, None if ffplayout does not give it
+    try:
+        file_path = media_file_path(source)
+        token_resp = requests.post(
+            f"{readaddress()}/api/file/{readid()}/access-token",
+            headers=ffheaders(),
+            json={"filename": file_path},
+            timeout=timeout,
+        )
+        if token_resp.status_code != 200:
+            return None
+        token = token_resp.json().get("access")
+
+        response = requests.get(
+            f"{readaddress()}/file/{readid()}{file_path}?access={token}",
+            timeout=timeout,
+        )
+        if response.status_code != 200:
+            return None
+        return response.content
+    except Exception as e:
+        console_log("ERROR", f"Unable to read {source} : {e}")
+        return None
+
+
 def get_image_size(path_current, name):  # width and height of a png, 0 if unknown
     try:
         token_url = f"{readaddress()}/api/file/{readid()}/access-token"
-        file_path = (
-            f"/tv-media/{path_current}/{name}" if path_current else f"/tv-media/{name}"
+        file_path = media_file_path(
+            f"{path_current}/{name}" if path_current else name
         )
 
         token_resp = requests.post(

@@ -146,10 +146,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (resizing) {
             const dx = (e.clientX - startX) / scale;
-            const dy = (e.clientY - startY) / scale;
 
-            let newWidth = Math.max(20, Math.round(startWidth + dx));
-            let newHeight = Math.max(20, Math.round(startHeight + dy));
+            // the ratio of the layer is locked: the height follows the width
+            const ratio = startWidth ? startHeight / startWidth : 1;
+            const newWidth = Math.max(20, Math.round(startWidth + dx));
+            const newHeight = Math.max(1, Math.round(newWidth * ratio));
 
             resizing.style.width = `${(newWidth / programWidth) * 100}%`;
             resizing.style.height = `${(newHeight / programHeight) * 100}%`;
