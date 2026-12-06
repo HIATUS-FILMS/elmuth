@@ -75,6 +75,7 @@ elmuth uses the following third party libraries :
 - [ ] Fine tuning playlist generator **(Work in progress)**
 - [ ] Complete the settings page
 - [ ] MAM search accept custom name
+- [ ] Queue anchor on current media
 
 ### WebUI
 - [ ] Rework buttons style
