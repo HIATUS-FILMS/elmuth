@@ -61,8 +61,34 @@ def migrate_db():
         connect.execute("ALTER TABLE media ADD COLUMN width INTEGER DEFAULT 0")
     if "height" not in cols:
         connect.execute("ALTER TABLE media ADD COLUMN height INTEGER DEFAULT 0")
+    if "composition_id" not in cols:
+        connect.execute("ALTER TABLE media ADD COLUMN composition_id TEXT")
+    if "ad" not in cols:
+        connect.execute("ALTER TABLE media ADD COLUMN ad INTEGER DEFAULT 0")
     connect.commit()
     connect.close()
+
+
+def get_media_row(filename):  # one media of the database, None if unknown
+    connect = connect_db()
+    try:
+        return connect.execute(
+            "SELECT * FROM media WHERE filename = ?", (filename,)
+        ).fetchone()
+    finally:
+        connect.close()
+
+
+def set_media_graphics(filename, composition_id, ad):  # linked composition and ad flag of a media
+    connect = connect_db()
+    try:
+        with connect:
+            connect.execute(
+                "UPDATE media SET composition_id = ?, ad = ? WHERE filename = ?",
+                (composition_id or None, 1 if ad else 0, filename),
+            )
+    finally:
+        connect.close()
 
 
 def write_db(name, path, length, duration, width=0, height=0):

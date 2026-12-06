@@ -152,6 +152,7 @@ def load_medias(
                         "filepath": row["filepath"] or "",
                         "type": row["type"] or "",
                         "fam": row["fam"] or "",
+                        "ad": bool(row["ad"]) if "ad" in table_columns else False,
                         "season": row["season"] or "",
                         "lastaired": (
                             row["lastaired"] if "lastaired" in table_columns else ""
@@ -207,6 +208,10 @@ def template_not_applicable(
     return None
 
 
+def is_advertisement(media, jingle_type="Jingle"):  # the Remove bug flag of the media, or a jingle
+    return bool(media.get("ad")) or str(media.get("type", "")).lower() == jingle_type.lower()
+
+
 def add_playlist_item(
     state, media, out_ms
 ):  # adds a media to the playlist, the same way playlist_draft_add does
@@ -218,15 +223,16 @@ def add_playlist_item(
         else f"{storage_root}/{media['filename']}"
     )
 
-    state["items"].append(
-        {
-            "source": full_path,
-            "title": media["filename"],
-            "in": 0,
-            "out": ms_to_seconds(out_ms),
-            "duration": ms_to_seconds(media["duration_ms"]),
-        }
-    )
+    item = {
+        "source": full_path,
+        "title": media["filename"],
+        "in": 0,
+        "out": ms_to_seconds(out_ms),
+        "duration": ms_to_seconds(media["duration_ms"]),
+    }
+    if is_advertisement(media, state["settings"]["jingle_type"]):
+        item["ad"] = True  # ffplayout reads it as an advertisement, the field is omitted otherwise
+    state["items"].append(item)
     state["clock"] += out_ms  # the clock is the real time of the playlist
     if media["approximate"]:
         state["approximate_filenames"].add(media["filename"])

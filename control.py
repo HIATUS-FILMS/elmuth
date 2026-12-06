@@ -28,6 +28,7 @@ from bcolors import console_log
 from config import config_soft
 from databases import db_connect
 from engine import generate_playlist, load_medias
+from audio_settings import audio_register
 from ffplayout import (
     ffheaders,
     getinfo_current_media,
@@ -214,6 +215,8 @@ def webserver():
     settings_register(app)
 
     graphics_register(app)
+
+    audio_register(app)
 
     @app.route("/setup", methods=["GET", "POST"])
     def setup_page():

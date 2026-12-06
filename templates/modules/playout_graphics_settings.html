@@ -1,0 +1,37 @@
+{% if not media %}
+<div id="graphics-settings"{% if oob %} hx-swap-oob="outerHTML"{% endif %}></div>
+{% else %}
+<div id="graphics-settings"{% if oob %} hx-swap-oob="outerHTML"{% endif %} class="flex flex-col gap-2">
+    <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Graphics settings</p>
+    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+        <form class="flex flex-col gap-3"
+              hx-post="/playout/media/graphics"
+              hx-target="#graphics-settings"
+              hx-swap="outerHTML">
+            <input type="hidden" name="filename" value="{{ media.filename }}">
+            <div class="flex flex-col gap-1">
+                <label class="block mb-1 text-sm font-medium text-heading" for="composition">Linked composition</label>
+                <select id="composition"
+                        name="composition"
+                        class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                    <option value="">None</option>
+                    {% for comp in graphics_compositions() %}
+                        <option value="{{ comp.id }}" {% if media.composition_id == comp.id %}selected{% endif %}>{{ comp.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input type="checkbox"
+                       name="ad"
+                       {% if media.ad %}checked{% endif %}
+                       class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+                Remove bug
+            </label>
+            <button type="submit"
+                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center cursor-pointer">
+                <span>Save graphics</span>
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}

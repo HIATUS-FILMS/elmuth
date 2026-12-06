@@ -15,6 +15,7 @@ from flask import redirect, render_template, request, session
 
 import engine
 import ffplayout
+from audio_settings import audio_apply, audio_read_form
 from bcolors import bcolors
 from config import default_config
 from ffplayout import ffheaders, readaddress, readid, readkey
@@ -373,6 +374,8 @@ def settings_register(app):
     def settings_save():
         config = config_load()
         errors, cleaned = settings_validate(request.form)
+        audio_payload, audio_errors = audio_read_form(request.form)
+        errors += audio_errors
 
         if errors:  # nothing is saved, and the page is shown again with what was typed
             ffplayout_data, ffplayout_error = ffplayout_read()
@@ -451,6 +454,7 @@ def settings_register(app):
                 }
             )
         else:
+            messages += audio_apply(audio_payload, request.form.get("restart_if_running") == "on")
             playout_config = ffplayout_data["config"]
             current_day_start = (
                 normalize_time(

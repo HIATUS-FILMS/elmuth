@@ -3,13 +3,16 @@
 import json
 import os
 import sqlite3
+import threading
+import time
 
 import flask_login
 import requests
 from flask import jsonify, render_template, request, session, make_response
 
 from bcolors import console_log
-from media import fetch_media
+from media import fetch_media, get_media_row, set_media_graphics
+from planifier import get_playout_state
 from ffplayout import ffheaders, readaddress, readid
 
 MAX_LAYERS = 8
@@ -157,6 +160,9 @@ def get_logo_config(canvas_width=DEFAULT_WIDTH):
     pos_x, pos_y = parse_logo_position(processing.get("logo_position", "0:0"))
     width = parse_logo_width(processing.get("logo_scale", "10%:-1"), canvas_width)
     opacity = parse_opacity(processing.get("logo_opacity", 1.0), 1.0)
+    dim = read_logo_dim()
+    if dim is not None:
+        opacity = dim["opacity"]
     high_quality = bool(processing.get("logo_high_quality", True))
 
     final_width = saved.get("width", width)
@@ -189,6 +195,11 @@ def logo_send(pos_x, pos_y, width, opacity):
     processing = get_processing(playout_config)
     processing["logo_position"] = f"{pos_x}:{pos_y}"
     processing["logo_scale"] = f"{width}:-1"
+    dim = read_logo_dim()
+    if dim is not None:
+        # a logo dimmed by a Remove bug media keeps the wanted opacity for later
+        write_logo_dim(opacity)
+        opacity = 0
     processing["logo_opacity"] = opacity
 
     url = f"{readaddress()}/api/playout/config/{readid()}?scope=logo"
@@ -426,12 +437,27 @@ def get_draft_graphics():
     return session["draft_graphics"]
 
 
+COMPOSITIONS_FILE = "programs/graphics_compositions.json"
+
+
+def load_compositions():  # compositions saved in programs, None if there is no file yet
+    if not os.path.exists(COMPOSITIONS_FILE):
+        return None
+    with open(COMPOSITIONS_FILE, "r", encoding="utf-8") as comp_file:
+        return json.load(comp_file)
+
+
+def save_compositions(compositions):  # compositions are shared by every browser, so they live in a file
+    os.makedirs("programs", exist_ok=True)
+    with open(COMPOSITIONS_FILE, "w", encoding="utf-8") as comp_file:
+        json.dump(compositions, comp_file, indent=4, ensure_ascii=False)
+
+
 def get_compositions():
-    if "graphics_compositions" not in session or not isinstance(
-        session.get("graphics_compositions"), list
-    ):
+    compositions = load_compositions()
+    if not compositions:
         live = graphics_load()
-        session["graphics_compositions"] = [
+        compositions = [
             {
                 "id": "comp-1",
                 "name": "Comp 1",
@@ -445,15 +471,17 @@ def get_compositions():
                 "dirty": False,
             }
         ]
-        session.modified = True
+        save_compositions(compositions)
 
-    compositions = session["graphics_compositions"]
     seen = set()
+    changed = False
     for comp in compositions:
         if comp.get("id") in seen:
             comp["id"] = new_comp_id(compositions)
-            session.modified = True
+            changed = True
         seen.add(comp.get("id"))
+    if changed:
+        save_compositions(compositions)
     return compositions
 
 
@@ -529,7 +557,7 @@ def layers_response(draft):
     )
 
 
-def save_draft_and_comp(draft, dirty=True):
+def save_draft_and_comp(draft, dirty=True, running=None):
     for layer in draft.get("layers", []):
         settings = layer.get("settings") or {}
         if "width" in settings and "height" in settings:
@@ -545,8 +573,10 @@ def save_draft_and_comp(draft, dirty=True):
         if comp.get("id") == active_id:
             comp["layers"] = draft.get("layers", [])
             comp["dirty"] = dirty
+            if running is not None:
+                comp["running"] = running
             break
-    session["graphics_compositions"] = compositions
+    save_compositions(compositions)
     session.modified = True
 
 
@@ -565,7 +595,174 @@ def load_comp_into_draft(comp):
     return session["draft_graphics"]
 
 
+LOGO_DIM_FILE = "programs/logo_dim.json"  # opacity wanted for the logo, kept while it is dimmed
+LOGO_WATCH_INTERVAL = 0.5  # seconds between two checks of the playout
+LOGO_LEAD_SECONDS = 1.0  # the logo is hidden this long before a Remove bug media starts
+
+
+def read_logo_dim():  # {"opacity": x} while the logo is dimmed, None otherwise
+    if not os.path.exists(LOGO_DIM_FILE):
+        return None
+    with open(LOGO_DIM_FILE, "r", encoding="utf-8") as dim_file:
+        return json.load(dim_file)
+
+
+def write_logo_dim(opacity):
+    os.makedirs("programs", exist_ok=True)
+    with open(LOGO_DIM_FILE, "w", encoding="utf-8") as dim_file:
+        json.dump({"opacity": opacity}, dim_file)
+
+
+def clear_logo_dim():
+    if os.path.exists(LOGO_DIM_FILE):
+        os.remove(LOGO_DIM_FILE)
+
+
+def put_logo_opacity(opacity):  # changes only the logo opacity, the rest of the config is kept
+    playout_config = get_playout_config()
+    if playout_config is None:
+        return False
+    get_processing(playout_config)["logo_opacity"] = opacity
+    url = f"{readaddress()}/api/playout/config/{readid()}?scope=logo"
+    try:
+        response = requests.put(url, headers=ffheaders(), json=playout_config, timeout=5)
+        return response.status_code in (200, 201, 204)
+    except Exception as e:
+        console_log("ERROR", f"Error changing the logo opacity : {e}")
+    return False
+
+
+def restore_logo_opacity():  # gives the wanted opacity back, the state is cleared only once ffplayout has it
+    dim = read_logo_dim()
+    if dim is None:
+        return
+    if put_logo_opacity(dim["opacity"]):
+        clear_logo_dim()
+        console_log("INFO", f"Logo opacity restored to {dim['opacity']}")
+
+
+def is_remove_bug(source):  # the Remove bug flag of a media, from its file name
+    if not source:
+        return False
+    row = get_media_row(os.path.basename(source))
+    return bool(row and row["ad"])
+
+
+def logo_apply(state):  # hidden during a Remove bug media and in the last second before one
+    current_bug = is_remove_bug(state["current"])
+    next_bug = is_remove_bug(state["next"])
+    hide = current_bug or (next_bug and state["remaining"] <= LOGO_LEAD_SECONDS)
+    dim = read_logo_dim()
+
+    if hide and dim is None:
+        playout_config = get_playout_config()
+        if playout_config is None:
+            return
+        processing = get_processing(playout_config)
+        if not processing.get("add_logo"):
+            return
+        wanted = parse_opacity(processing.get("logo_opacity", 1.0), 1.0)
+        write_logo_dim(wanted)
+        if put_logo_opacity(0):
+            console_log("INFO", "Logo hidden for a Remove bug media")
+        else:
+            clear_logo_dim()
+    elif not hide and dim is not None:
+        restore_logo_opacity()
+
+
+def set_composition_running(comp_id, running):  # takes or stops the layers of a saved composition
+    compositions = get_compositions()
+    comp = next((c for c in compositions if c.get("id") == comp_id), None)
+    if comp is None:
+        return False
+
+    all_ok = True
+    for layer in comp.get("layers", []):
+        layer_id = layer.get("layer")
+        if running:
+            if layer.get("visible") is False:
+                continue
+            settings = dict(layer.get("settings") or {})
+            pos_x = to_int(settings.get("position_x", 0))
+            pos_y = to_int(settings.get("position_y", 0))
+            settings["position"] = [pos_x, pos_y]
+            settings["position_x"] = pos_x
+            settings["position_y"] = pos_y
+            ok = graphics_send("take", layer_id, layer.get("name") or f"Layer {layer_id}", settings)
+            if ok:
+                layer["running"] = True
+                layer["active"] = True
+        else:
+            if not layer.get("running"):
+                continue
+            ok = graphics_send("stop", layer_id)
+            if ok:
+                layer["running"] = False
+                layer["active"] = False
+        all_ok = all_ok and ok
+
+    comp["running"] = any(layer.get("running") for layer in comp.get("layers", []))
+    save_compositions(compositions)
+    if not all_ok:
+        console_log("WARN", f"Some layers of {comp.get('name')} were refused by ffplayout")
+    return all_ok
+
+
+LAST_ON_AIR = {"source": None}
+
+
+def composition_apply(state):  # takes the composition linked to a media when it goes on air
+    source = state["current"]
+    if source == LAST_ON_AIR["source"]:
+        return
+    previous = LAST_ON_AIR["source"]
+    LAST_ON_AIR["source"] = source
+
+    previous_row = get_media_row(os.path.basename(previous)) if previous else None
+    previous_comp = previous_row["composition_id"] if previous_row else None
+    row = get_media_row(os.path.basename(source))
+    comp_id = row["composition_id"] if row else None
+
+    if previous_comp and previous_comp != comp_id:
+        console_log("INFO", f"Stopping composition {previous_comp}, its media left the air")
+        set_composition_running(previous_comp, False)
+    if comp_id:
+        console_log("INFO", f"Taking composition {comp_id} for {os.path.basename(source)}")
+        set_composition_running(comp_id, True)
+
+
+def watch_once():  # one check of the playout, shared by the logo and the compositions
+    state = get_playout_state()
+    if state is None:
+        return  # ffplayout did not answer, nothing changes this time
+    logo_apply(state)
+    composition_apply(state)
+
+
+def logo_watch_loop():
+    while True:
+        try:
+            watch_once()
+        except Exception as e:
+            console_log("ERROR", f"Playout watch : {e}")
+        time.sleep(LOGO_WATCH_INTERVAL)
+
+
+WATCHER = {"started": False}
+
+
+def start_logo_watcher():  # started once, restores a logo left dimmed by a restart
+    if WATCHER["started"]:
+        return
+    WATCHER["started"] = True
+    restore_logo_opacity()
+    threading.Thread(target=logo_watch_loop, daemon=True).start()
+    console_log("INFO", "Playout watcher started")
+
+
 def graphics_register(app):
+    start_logo_watcher()
     app.jinja_env.globals["max_layers"] = MAX_LAYERS
 
     @app.route("/graphics", methods=["GET"])
@@ -778,7 +975,7 @@ def graphics_register(app):
                     comp["layers"] = layers
                     comp["dirty"] = False
                     break
-            session["graphics_compositions"] = compositions
+            save_compositions(compositions)
             session.pop("draft_graphics", None)
             session.modified = True
             return "", 204
@@ -824,7 +1021,7 @@ def graphics_register(app):
             "dirty": True,
         }
         compositions.append(new_comp)
-        session["graphics_compositions"] = compositions
+        save_compositions(compositions)
         session["active_comp_id"] = new_id
         session.modified = True
 
@@ -894,9 +1091,9 @@ def graphics_register(app):
                     if stopping
                     else "Some layers could not be played"
                 )
-            save_draft_and_comp(draft, dirty=not all_ok)
+            save_draft_and_comp(draft, dirty=not all_ok, running=comp["running"])
         else:
-            session["graphics_compositions"] = compositions
+            save_compositions(compositions)
             session.modified = True
 
         response = render_comps_tab(get_logo_status(), compositions, active_id)
@@ -905,6 +1102,23 @@ def graphics_register(app):
                 render_template("modules/graphics_layers.html", graphics=draft)
             )
         return response
+
+    app.jinja_env.globals["graphics_compositions"] = get_compositions
+
+    @app.route("/playout/media/graphics", methods=["POST"])
+    @flask_login.login_required
+    def playout_media_graphics():
+        filename = request.form.get("filename", "")
+        comp_id = request.form.get("composition", "")
+        valid_ids = {comp["id"] for comp in get_compositions()}
+        set_media_graphics(
+            filename,
+            comp_id if comp_id in valid_ids else None,
+            request.form.get("ad") == "on",
+        )
+        return render_template(
+            "modules/playout_graphics_settings.html", media=get_media_row(filename)
+        )
 
     @app.route("/graphics/preview", methods=["GET"])
     @flask_login.login_required
@@ -981,7 +1195,7 @@ def graphics_register(app):
             )
             return response
 
-        session["graphics_compositions"] = new_comps
+        save_compositions(new_comps)
         if active_id == comp_id:
             new_active = new_comps[0]
             session["active_comp_id"] = new_active["id"]
@@ -1091,7 +1305,7 @@ def graphics_register(app):
             if comp.get("id") == active_id:
                 comp["name"] = new_name
                 break
-        session["graphics_compositions"] = comps
+        save_compositions(comps)
 
         draft = get_draft_graphics()
         draft["name"] = new_name

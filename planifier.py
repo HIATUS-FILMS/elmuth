@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import time
 
 import flask_login
 import requests
@@ -225,6 +226,41 @@ def get_planned_starts(items, day_start_seconds=None):
         if not item.get("pending_delete"):
             planned_clock += get_item_length(item)
     return planned_starts
+
+
+PLAYLIST_CACHE = {"date": None, "items": [], "loaded_at": 0.0}
+PLAYLIST_CACHE_SECONDS = 30
+
+
+def get_cached_items(date):  # the playlist of the date, read again every 30 seconds
+    now = time.time()
+    if (
+        PLAYLIST_CACHE["date"] != date
+        or now - PLAYLIST_CACHE["loaded_at"] > PLAYLIST_CACHE_SECONDS
+    ):
+        PLAYLIST_CACHE.update(date=date, items=fetch_api_items(date), loaded_at=now)
+    return PLAYLIST_CACHE["items"]
+
+
+def get_playout_state():  # media on air, seconds left on it and the next source, None if unknown
+    current = getinfo_current_media()
+    if not current or "elapsed" not in current:
+        return None
+
+    items = get_cached_items(get_playing_date())
+    if not items:
+        return None
+    index = find_current_index(items, current, get_planned_starts(items))
+    if index is None:
+        return None
+
+    remaining = get_item_length(items[index]) - float(current["elapsed"])
+    next_source = items[index + 1]["source"] if index + 1 < len(items) else None
+    return {
+        "current": items[index]["source"],
+        "remaining": max(remaining, 0.0),
+        "next": next_source,
+    }
 
 
 def add_airing_times(items, date):
