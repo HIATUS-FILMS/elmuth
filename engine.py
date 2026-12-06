@@ -190,19 +190,19 @@ def template_not_applicable(
     if preferred_days and day_code not in preferred_days:
         return f"template is meant for {', '.join(preferred_days)}, not {day_code}"
 
-    first_aired = template.get("first_aired")
-    if first_aired and first_aired != "N/A":
+    valid_from = template.get("valid_from")
+    if valid_from and valid_from != "N/A":
         try:
-            if selected_day < datetime.date.fromisoformat(first_aired):
-                return f"template starts on {first_aired}"
+            if selected_day < datetime.date.fromisoformat(valid_from):
+                return f"template is valid from {valid_from}"
         except ValueError:
             pass
 
-    last_aired = template.get("last_aired")
-    if last_aired and last_aired != "N/A":
+    valid_until = template.get("valid_until")
+    if valid_until and valid_until != "N/A":
         try:
-            if selected_day > datetime.date.fromisoformat(last_aired):
-                return f"template ended on {last_aired}"
+            if selected_day > datetime.date.fromisoformat(valid_until):
+                return f"template is valid until {valid_until}"
         except ValueError:
             pass
     return None

@@ -36,19 +36,19 @@
                           class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner resize-none h-16">{{ data.description if data else '' }}</textarea>
             </div>
             <div>
-                <label for="tpl-first" class="block mb-1 text-xs font-medium text-heading">First aired</label>
+                <label for="tpl-first" class="block mb-1 text-xs font-medium text-heading">Valid from</label>
                 <input id="tpl-first"
                        name="first"
                        type="date"
-                       value="{{ data.first_aired if data and data.first_aired != 'N/A' else '' }}"
+                       value="{{ data.valid_from if data and data.valid_from != 'N/A' else '' }}"
                        class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
             </div>
             <div>
-                <label for="tpl-last" class="block mb-1 text-xs font-medium text-heading">Last aired</label>
+                <label for="tpl-last" class="block mb-1 text-xs font-medium text-heading">Valid until</label>
                 <input id="tpl-last"
                        name="last"
                        type="date"
-                       value="{{ data.last_aired if data and data.last_aired != 'N/A' else '' }}"
+                       value="{{ data.valid_until if data and data.valid_until != 'N/A' else '' }}"
                        class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
             </div>
             <div class="gap-2 p-0 flex mb-1.5">

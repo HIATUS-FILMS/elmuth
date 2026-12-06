@@ -15,11 +15,32 @@ default_templates = {
         "color": "bg-rose-500",
         "description": "This is an example template",
         "preferred_days": ["Mo", "Tu", "We", "Th", "Fr"],
-        "first_aired": "N/A",
-        "last_aired": "N/A",
+        "valid_from": "N/A",
+        "valid_until": "N/A",
+        "first_generated": "N/A",
+        "last_generated": "N/A",
         "blocks": [],
     }
 }
+
+
+def save_templates(templates):
+    with open("programs/templates.json", "w", encoding="utf-8") as f:
+        json.dump(templates, f, indent=4, ensure_ascii=False)
+
+
+def migrate_template_dates(templates):  # "first aired / last aired" became "valid from / valid until"
+    changed = False
+    for template in templates.values():
+        for old, new in (("first_aired", "valid_from"), ("last_aired", "valid_until")):
+            if old in template:
+                template.setdefault(new, template.pop(old))
+                changed = True
+        for key in ("first_generated", "last_generated"):
+            if key not in template:
+                template[key] = "N/A"
+                changed = True
+    return changed
 
 
 def templates_soft():  # function to verify if templates.json exists, and generates it if not
@@ -80,6 +101,9 @@ def templates_soft():  # function to verify if templates.json exists, and genera
     with open(file_path, "r", encoding="utf-8") as templates_load:
         templates_loaded = json.load(templates_load)
 
+    if migrate_template_dates(templates_loaded):
+        save_templates(templates_loaded)
+
     print(
         bcolors.OKGREEN
         + datetime.datetime.now().strftime("%H:%M:%S")
@@ -108,8 +132,10 @@ def template_create_new():
         "color": "bg-violet-800",
         "description": "Description of the new template",
         "preferred_days": [],
-        "first_aired": "N/A",
-        "last_aired": "N/A",
+        "valid_from": "N/A",
+        "valid_until": "N/A",
+        "first_generated": "N/A",
+        "last_generated": "N/A",
         "blocks": [],
     }
 
@@ -129,8 +155,8 @@ def template_save_data(form_data, template_key):
         )
         templates[template_key]["description"] = form_data.get("description", "")
         templates[template_key]["preferred_days"] = form_data.getlist("days")
-        templates[template_key]["first_aired"] = form_data.get("first") or "N/A"
-        templates[template_key]["last_aired"] = form_data.get("last") or "N/A"
+        templates[template_key]["valid_from"] = form_data.get("first") or "N/A"
+        templates[template_key]["valid_until"] = form_data.get("last") or "N/A"
 
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(templates, f, indent=4, ensure_ascii=False)
@@ -233,6 +259,19 @@ def template_rename(template_key, new_name):
             json.dump(templates, f, indent=4, ensure_ascii=False)
 
     return templates
+
+
+def record_template_generation(template_key, date):  # a playlist was generated from the template for this date
+    templates = templates_soft()
+    if template_key in templates:
+        template = templates[template_key]
+        firsts = [d for d in (template.get("first_generated"), date) if d and d != "N/A"]
+        lasts = [d for d in (template.get("last_generated"), date) if d and d != "N/A"]
+        template["first_generated"] = min(firsts)
+        template["last_generated"] = max(lasts)
+        save_templates(templates)
+    return templates
+
 
 def get_media_list_by_family(fam_name):
     medias = []

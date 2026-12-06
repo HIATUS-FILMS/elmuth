@@ -85,5 +85,5 @@ elmuth uses the following third party libraries :
 ### Features to add
 - [ ] Json playlist import
 - [x] Auto first & last aired (MAM)
-- [ ] Auto first & last aired (Templates)
+- [x] Auto first & last generated (Templates)
 - [ ] Search field in "Graphics > Assets" part

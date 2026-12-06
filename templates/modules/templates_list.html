@@ -16,7 +16,10 @@
                     <p class="text-[10px] text-zinc-500">Preferred days : {{ data.preferred_days | join(", ") }}</p>
                     <p class="text-[10px] text-zinc-500 truncate">{{ data.description | default("Description") }}</p>
                     <p class="text-[10px] text-zinc-500">
-                        First aired : {{ data.first_aired }} / Last aired : {{ data.last_aired }}
+                        Valid from : {{ data.valid_from }} / Valid until : {{ data.valid_until }}
+                    </p>
+                    <p class="text-[10px] text-zinc-500">
+                        First generated : {{ data.first_generated }} / Last generated : {{ data.last_generated }}
                     </p>
                 </div>
                 <button type="button"

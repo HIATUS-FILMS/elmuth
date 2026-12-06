@@ -54,6 +54,7 @@ from planifier import (
 from settings import settings_register
 from templates import (
     get_media_list_by_family,
+    record_template_generation,
     template_add_block,
     template_create_new,
     template_delete,
@@ -1091,6 +1092,7 @@ def webserver():
         try:
             push = requests.post(base, headers=headers, json=payload, timeout=10)
             if push.status_code in [200, 201]:
+                record_template_generation(template_key, target_date)
                 session.pop(
                     "draft_playlist", None
                 )  # the drafts belonged to the old playlist
