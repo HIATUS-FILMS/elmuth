@@ -150,41 +150,62 @@ def template_delete(template_key):
     return templates
 
 
+def build_block(form_data, loop=False):  # a block from the form, loop is kept when the block is edited
+    criteria_type = form_data.get("criteria_type", "family")
+    criteria_value = form_data.get("criteria_value", "N/A")
+
+    family = criteria_value if criteria_type == "family" else "N/A"
+    b_type = criteria_value if criteria_type == "type" else "N/A"
+
+    return {
+        "description": form_data.get("block-description", ""),
+        "family": family,
+        "type": b_type,
+        "time_start": form_data.get("start", "00:00:00"),
+        "time_end": form_data.get("end", "00:00:00"),
+        "color": form_data.get("color", "bg-rose-500"),
+        "intro_media": form_data.get("intro_media", ""),
+        "outro_media": form_data.get("outro_media", ""),
+        "options": {
+            "playback_mode": form_data.get("playback_mode", "shuffle"),
+            "recent_policy": form_data.get("recent_policy", "exclude_recent"),
+            "transition_mode": form_data.get("transition_mode", "hard"),
+            "loop": loop,
+        },
+    }
+
+
 def template_add_block(template_key, form_data):
     file_path = "programs/templates.json"
     templates = templates_soft()
 
     if template_key in templates:
-        criteria_type = form_data.get("criteria_type", "family")
-        criteria_value = form_data.get("criteria_value", "N/A")
-
-        family = criteria_value if criteria_type == "family" else "N/A"
-        b_type = criteria_value if criteria_type == "type" else "N/A"
-
-        new_block = {
-            "description": form_data.get("block-description", ""),
-            "family": family,
-            "type": b_type,
-            "time_start": form_data.get("start", "00:00:00"),
-            "time_end": form_data.get("end", "00:00:00"),
-            "color": form_data.get("color", "bg-rose-500"),
-            "intro_media": form_data.get("intro_media", ""),
-            "outro_media": form_data.get("outro_media", ""),
-            "options": {
-                "playback_mode": form_data.get("playback_mode", "shuffle"),
-                "recent_policy": form_data.get("recent_policy", "exclude_recent"),
-                "transition_mode": form_data.get("transition_mode", "hard"),
-                "loop": "loop" in form_data,
-            },
-        }
-
-        templates[template_key]["blocks"].append(new_block)
+        templates[template_key]["blocks"].append(
+            build_block(form_data, loop="loop" in form_data)
+        )
         templates[template_key]["blocks"].sort(
             key=lambda x: x.get("time_start", "00:00:00")
         )
 
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(templates, f, indent=4, ensure_ascii=False)
+
+    return templates
+
+
+def template_update_block(template_key, block_index, form_data):  # replaces one block, then sorts them again
+    file_path = "programs/templates.json"
+    templates = templates_soft()
+
+    if template_key in templates:
+        blocks = templates[template_key].get("blocks", [])
+        if 0 <= block_index < len(blocks):
+            old_loop = blocks[block_index].get("options", {}).get("loop", False)
+            blocks[block_index] = build_block(form_data, loop=old_loop)
+            blocks.sort(key=lambda x: x.get("time_start", "00:00:00"))
+
+            with open(file_path, "w", encoding="utf-8") as f:
+                json.dump(templates, f, indent=4, ensure_ascii=False)
 
     return templates
 

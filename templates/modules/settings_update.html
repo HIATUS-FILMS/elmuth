@@ -1,0 +1,32 @@
+{% set info = update_info() %}
+<div id="update-card" class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col items-center gap-2 text-center">
+    <img class="h-8 object-cover"
+            src="{{ url_for('static', filename='img/logo.png') }}"
+            alt="Logo">
+    <p class="text-xs text-zinc-300">V. {{ elmuth_version }}</p>
+    {% if info.status == 'available' %}
+        <p class="text-xs text-blue-400">New update available : {{ info.latest }}</p>
+        <a href="{{ info.url }}"
+           target="_blank"
+           rel="noopener"
+           class="flex items-center gap-2 border border-blue-400/60 text-blue-300 hover:bg-zinc-800 text-xs font-medium py-1.5 px-4 rounded-lg transition">
+            Update
+        </a>
+    {% elif info.status == 'current' %}
+        <p class="text-xs text-emerald-400">Up to date</p>
+    {% else %}
+        <p class="text-xs text-red-400">Could not check for updates</p>
+    {% endif %}
+    <button type="button"
+            hx-post="/settings/update/check"
+            hx-target="#update-card"
+            hx-swap="outerHTML"
+            class="flex items-center gap-2 border border-zinc-700 hover:bg-zinc-800 text-zinc-200 text-xs font-medium py-1.5 px-4 rounded-lg transition cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" class="w-3.5 h-3.5">
+            <path d="M0 0h24v24H0z" fill="none" />
+            <path fill="none" stroke="currentColor" stroke-width="2" d="M1.75 16.002C3.353 20.098 7.338 23 12 23c6.075 0 11-4.925 11-11m-.75-4.002C20.649 3.901 16.663 1 12 1C5.925 1 1 5.925 1 12m8 4H1v8M23 0v8h-8" />
+        </svg>
+        Check for update
+    </button>
+    <p class="text-[10px] text-zinc-500">Last check : {{ info.checked_at or 'never' }}</p>
+</div>

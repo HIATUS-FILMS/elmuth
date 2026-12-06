@@ -21,7 +21,15 @@
     <div class="space-y-2 overflow-y-auto flex-1 text-xs text-zinc-400">
         {% if data and data.blocks %}
             {% for block in data.blocks %}
-                <div class="group/block rounded-xl overflow-hidden border bg-zinc-800/40 border border-zinc-800/50 hover:border-zinc-700 transition">
+                <label class="group/block block rounded-xl overflow-hidden border bg-zinc-800/40 border-zinc-800/50 hover:border-zinc-700 transition cursor-pointer has-[:checked]:border-blue-400 has-[:checked]:bg-blue-600/50">
+                    <input type="radio"
+                           name="selected_block"
+                           value="{{ loop.index0 }}"
+                           class="sr-only"
+                           hx-get="/templates/block/edit?name={{ current_key }}&index={{ loop.index0 }}"
+                           hx-trigger="change"
+                           hx-target="#templates-block-form"
+                           hx-swap="outerHTML">
                     <div class="{{ block.color or data.color or 'bg-rose-500' }} px-2 py-0.5 text-xs font-bold text-white">
                         {{ block.time_start }} - {{ block.time_end }}
                     </div>
@@ -44,7 +52,7 @@
                             </svg>
                         </button>
                     </div>
-                </div>
+                </label>
             {% endfor %}
         {% else %}
             <p class="text-zinc-600 text-center py-4">No blocks in this template.</p>

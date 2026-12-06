@@ -60,6 +60,7 @@ from templates import (
     template_delete_block,
     template_rename,
     template_save_data,
+    template_update_block,
     templates_soft,
 )
 
@@ -156,7 +157,7 @@ def setup_status():
     return True
 
 
-def templates_render_modules(template_key):  # editor and inspector, swapped by htmx
+def templates_context(template_key):  # everything the editor and the inspector need
     template_info = templates_soft()
     data = template_info.get(template_key, {})
 
@@ -177,31 +178,52 @@ def templates_render_modules(template_key):  # editor and inspector, swapped by 
     except ValueError:
         next_time = "01:00:00"
 
-    families_list = get_distinct_values("fam")
-    types_list = get_distinct_values("type")
+    return {
+        "data": data,
+        "current_key": template_key,
+        "last_end": last_end,
+        "next_time": next_time,
+        "is_full": is_full,
+        "families": get_distinct_values("fam"),
+        "types": get_distinct_values("type"),
+        "intros": get_media_list_by_family("Intro"),
+        "outros": get_media_list_by_family("Outro"),
+    }
 
-    intros_list = get_media_list_by_family("Intro")
-    outros_list = get_media_list_by_family("Outro")
+
+def templates_render_modules(template_key):  # editor and inspector, swapped by htmx
+    context = templates_context(template_key)
 
     editor_html = render_template(
-        "modules/templates_editor.html", data=data, current_key=template_key
+        "modules/templates_editor.html", data=context["data"], current_key=template_key
     )
 
     inspector_module = render_template(
         "modules/templates_inspector.html",
-        data=data,
-        current_key=template_key,
-        last_end=last_end,
-        next_time=next_time,
-        is_full=is_full,
-        families=families_list,
-        types=types_list,
-        intros=intros_list,
-        outros=outros_list,
+        block=None,
+        block_index=None,
         oob=True,
+        **context,
     )
 
     return editor_html + inspector_module
+
+
+def templates_block_form(template_key, block_index=None):  # the block form, empty to add or filled to edit
+    context = templates_context(template_key)
+    block = None
+    if block_index is not None:
+        blocks = context["data"].get("blocks", [])
+        if 0 <= block_index < len(blocks):
+            block = blocks[block_index]
+        else:
+            block_index = None
+    return render_template(
+        "modules/templates_block_form.html",
+        block=block,
+        block_index=block_index,
+        **context,
+    )
 
 
 def webserver():
@@ -967,6 +989,26 @@ def webserver():
     def templates_block_add():
         template_key = request.form.get("template_key")
         template_add_block(template_key, request.form)
+        return templates_render_modules(template_key)
+
+    @app.route("/templates/block/new", methods=["GET"])
+    @flask_login.login_required
+    def templates_block_new():
+        return templates_block_form(request.args.get("name"))
+
+    @app.route("/templates/block/edit", methods=["GET"])
+    @flask_login.login_required
+    def templates_block_edit():
+        return templates_block_form(
+            request.args.get("name"), int(request.args.get("index", 0))
+        )
+
+    @app.route("/templates/block_update", methods=["POST"])
+    @flask_login.login_required
+    def templates_block_update():
+        template_key = request.form.get("template_key")
+        block_index = int(request.form.get("block_index", 0))
+        template_update_block(template_key, block_index, request.form)
         return templates_render_modules(template_key)
 
     @app.route("/templates/block_delete", methods=["POST"])

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 
 import flask_login
@@ -348,6 +349,7 @@ def ffplayout_write(
 
 
 def settings_register(app):
+    update_register(app)
     @app.route("/settings", methods=["GET"])
     @flask_login.login_required
     def settings_page():
@@ -523,3 +525,104 @@ def settings_register(app):
 
         session["settings_messages"] = messages
         return redirect("/settings")
+
+ELMUTH_VERSION = "26.0"
+GITHUB_REPO = "HIATUS-FILMS/elmuth"
+UPDATE_STATE_FILE = "programs/update_state.json"
+UPDATE_CHECK_SECONDS = 24 * 3600
+UPDATE_CHECKER = {"started": False}
+
+
+def parse_version(text):  # "v26.1" gives (26, 1), a text without numbers gives (0,)
+    numbers = re.findall(r"\d+", text or "")
+    return tuple(int(number) for number in numbers) if numbers else (0,)
+
+
+def read_update_state():
+    if not os.path.exists(UPDATE_STATE_FILE):
+        return {}
+    with open(UPDATE_STATE_FILE, "r", encoding="utf-8") as state_file:
+        return json.load(state_file)
+
+
+def write_update_state(state):
+    os.makedirs("programs", exist_ok=True)
+    with open(UPDATE_STATE_FILE, "w", encoding="utf-8") as state_file:
+        json.dump(state, state_file, indent=4, ensure_ascii=False)
+
+
+def fetch_latest_release():  # the latest published release of the repository
+    response = requests.get(
+        f"https://github.com/HIATUS-FILMS/elmuth/releases/latest",
+        headers={"Accept": "application/vnd.github+json"},
+        timeout=10,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def check_for_update():  # asks GitHub, stores the answer and returns it
+    state = {
+        "checked_at": datetime.datetime.now().strftime("%d/%m/%Y %H:%M"),
+        "checked_ts": time.time(),
+        "ok": False,
+        "latest": None,
+        "url": None,
+        "notes": "",
+    }
+    try:
+        release = fetch_latest_release()
+        state.update(
+            ok=True,
+            latest=release.get("tag_name", ""),
+            url=release.get("html_url", ""),
+            notes=(release.get("body") or "")[:600],
+        )
+    except Exception as e:
+        settings_log(bcolors.FAIL, "ERROR", f"Unable to check for updates : {e}")
+    write_update_state(state)
+    return state
+
+
+def update_info():  # status for the card : available, current or unknown
+    state = read_update_state()
+    if not state.get("ok"):
+        status = "unknown"
+    elif parse_version(state["latest"]) > parse_version(ELMUTH_VERSION):
+        status = "available"
+    else:
+        status = "current"
+    return {
+        "status": status,
+        "latest": state.get("latest"),
+        "url": state.get("url"),
+        "notes": state.get("notes", ""),
+        "checked_at": state.get("checked_at"),
+    }
+
+
+def update_checker_loop():
+    while True:
+        state = read_update_state()
+        if time.time() - state.get("checked_ts", 0) > UPDATE_CHECK_SECONDS:
+            check_for_update()
+        time.sleep(3600)
+
+
+def start_update_checker():  # started once, checks at startup then once a day
+    if UPDATE_CHECKER["started"]:
+        return
+    UPDATE_CHECKER["started"] = True
+    threading.Thread(target=update_checker_loop, daemon=True).start()
+
+
+def update_register(app):
+    app.jinja_env.globals["elmuth_version"] = ELMUTH_VERSION
+    app.jinja_env.globals["update_info"] = update_info
+    start_update_checker()
+
+    @app.route("/settings/update/check", methods=["POST"])
+    @flask_login.login_required
+    def settings_update_check():
+        check_for_update()
+        return render_template("modules/settings_update.html")
