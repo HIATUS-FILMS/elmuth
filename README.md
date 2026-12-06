@@ -69,21 +69,17 @@ elmuth uses the following third party libraries :
   
 *Software license list by pip-licenses 5.5.5 (MIT License)*
 
-## Roadmap (For v26.0)
+## Roadmap (For v26.1)
 
-### Software base
-- [x] Config file & database support
-- [x] Media scan
-- [x] Playlist generator **(ℹ️ Still being fine-tuned)**
+### Improvements
+- [ ] Fine tuning playlist generator **(Work in progress)**
+- [ ] Complete the settings page
 
 ### WebUI
-- [x] Setup wizard
-- [x] Playlist editor
-- [x] Playout control
-- [x] Settings section **(⚠️ Use with caution)**
-- [x] Graphics section
-- [x] Media asset management
+- [ ] Rework buttons style
+- [ ] Adding more toast messages with interactions
 
-### ffplayout
-- [x] ffplayout connexion
-- [x] ffplayout control
+### Features to add
+- [ ] Json playlist import
+- [ ] Auto first & last aired
+- [ ] Search field in "Graphics > Assets" part
