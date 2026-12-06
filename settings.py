@@ -526,7 +526,7 @@ def settings_register(app):
         session["settings_messages"] = messages
         return redirect("/settings")
 
-ELMUTH_VERSION = "26.0"
+ELMUTH_VERSION = "26.1"
 GITHUB_REPO = "HIATUS-FILMS/elmuth"
 UPDATE_STATE_FILE = "programs/update_state.json"
 UPDATE_CHECK_SECONDS = 24 * 3600
@@ -551,14 +551,20 @@ def write_update_state(state):
         json.dump(state, state_file, indent=4, ensure_ascii=False)
 
 
-def fetch_latest_release():  # the latest published release of the repository
+def fetch_latest_release():  # gets the latest release, including pre-releases
     response = requests.get(
-        f"https://github.com/HIATUS-FILMS/elmuth/releases/latest",
-        headers={"Accept": "application/vnd.github+json"},
+        f"https://api.github.com/repos/{GITHUB_REPO}/releases",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": f"elmuth/{ELMUTH_VERSION}",
+        },
         timeout=10,
     )
     response.raise_for_status()
-    return response.json()
+    releases = response.json()
+    if not releases:
+        raise ValueError("No release found on GitHub")
+    return releases[0]
 
 
 def check_for_update():  # asks GitHub, stores the answer and returns it
