@@ -42,7 +42,7 @@ from ffplayout import (
     sendinfo_stop,
 )
 from graphics import graphics_register
-from media import init_db, media_agent, media_name
+from media import init_db, media_agent
 from planifier import (
     find_current_index,
     get_distinct_values,
@@ -54,7 +54,6 @@ from planifier import (
 from settings import settings_register
 from templates import (
     get_media_list_by_family,
-    record_template_generation,
     template_add_block,
     template_create_new,
     template_delete,
@@ -327,6 +326,8 @@ def webserver():
     @app.route("/dashboard", methods=["GET", "POST"])
     @flask_login.login_required
     def dashboard_page():
+        # a new page starts with a fresh queue, so it scrolls to the item on air at its first load
+        session.pop("queue_current", None)
         return render_template("dashboard.html", media=getinfo_current_media())
 
     @app.route("/dashboard/status")
@@ -352,7 +353,7 @@ def webserver():
             if "media" in media_data and "source" in media_data["media"]:
                 file_path = media_data["media"]["source"]
                 file_name = os.path.splitext(os.path.basename(file_path))[0]
-                title = media_name(file_path) or file_name
+                title = file_name
 
         return title
 
@@ -513,7 +514,12 @@ def webserver():
                     else:
                         item["formatted_duration"] = f"{minutes:02d}:{seconds:02d}"
 
-            return render_template("modules/playlist.html", playlist=items)
+            response = make_response(render_template("modules/playlist.html", playlist=items))
+            if current_index is not None and session.get("queue_current") != current_index:
+                # the item on air changed for this browser, htmx scrolls to it after the swap
+                response.headers["HX-Reswap"] = "innerHTML show:#queue-current:top"
+                session["queue_current"] = current_index
+            return response
 
         return jsonify({"error": "Unable to fetch your data"}), 500
 
@@ -1092,7 +1098,6 @@ def webserver():
         try:
             push = requests.post(base, headers=headers, json=payload, timeout=10)
             if push.status_code in [200, 201]:
-                record_template_generation(template_key, target_date)
                 session.pop(
                     "draft_playlist", None
                 )  # the drafts belonged to the old playlist
