@@ -79,6 +79,13 @@ def get_media_row(filename):  # one media of the database, None if unknown
         connect.close()
 
 
+def media_name(source):  # the name given in the MAM, None if there is none
+    if not source:
+        return None
+    row = get_media_row(os.path.basename(source))
+    return row["medianame"] if row and row["medianame"] else None
+
+
 def set_media_graphics(filename, composition_id, ad):  # linked composition and ad flag of a media
     connect = connect_db()
     try:

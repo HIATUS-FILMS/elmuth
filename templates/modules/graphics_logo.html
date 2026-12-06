@@ -21,7 +21,7 @@
                     <p class="text-[10px] text-red-400 truncate">No logo configured in ffplayout</p>
                 {% else %}
                     <p class="text-[10px] text-zinc-500 truncate"
-                       title="{{ logo.source }}">{{ logo.source.split("/")[-1] }}</p>
+                       title="{{ logo.source }}">{{ media_name(logo.source) or logo.source.split("/")[-1] }}</p>
                 {% endif %}
             </div>
             <div id="logo-presets" class="grid grid-cols-2 gap-1 shrink-0">

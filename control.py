@@ -42,7 +42,7 @@ from ffplayout import (
     sendinfo_stop,
 )
 from graphics import graphics_register
-from media import init_db, media_agent
+from media import init_db, media_agent, media_name
 from planifier import (
     find_current_index,
     get_distinct_values,
@@ -351,7 +351,7 @@ def webserver():
             if "media" in media_data and "source" in media_data["media"]:
                 file_path = media_data["media"]["source"]
                 file_name = os.path.splitext(os.path.basename(file_path))[0]
-                title = file_name
+                title = media_name(file_path) or file_name
 
         return title
 
@@ -981,8 +981,25 @@ def webserver():
     @flask_login.login_required
     def templates_delete():
         template_key = request.form.get("template_key")
-        template_delete(template_key)
-        return redirect("/templates")
+        selected_key = request.form.get("selected_template")
+        templates = template_delete(template_key)
+
+        if not request.headers.get("HX-Request"):
+            # the delete button of the inspector is a plain form, it goes back to the page
+            return redirect("/templates")
+
+        list_html = render_template("modules/templates_list.html", templates=templates)
+        if selected_key == template_key:
+            # the template on screen was deleted, the editor goes back to its placeholder
+            editor_html = render_template(
+                "modules/templates_editor.html", data=None, current_key=None
+            ).replace(
+                'id="template-editor-container"',
+                'id="template-editor-container" hx-swap-oob="outerHTML"',
+                1,
+            )
+            return list_html + editor_html
+        return list_html
 
     @app.route("/templates/block_add", methods=["POST"])
     @flask_login.login_required

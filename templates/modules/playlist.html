@@ -1,7 +1,7 @@
 <div class="space-y-2 text-xs text-zinc-400 h-full">
     {% for media in playlist %}
         <div class="p-2.5 rounded-xl border {% if media.is_current %}bg-red-400/20 border-red-400/50{% elif media.is_next %}bg-emerald-800/40 border-emerald-800/50{% else %}bg-zinc-800/40 border-zinc-700/50{% endif %} hover:border-zinc-600 cursor-pointer">
-            <p class="text-zinc-300 font-medium">{{ media.title }}</p>
+            <p class="text-zinc-300 font-medium">{{ media_name(media.source) or media.title }}</p>
             
             <div class="status-row flex">
                 <span class="text-[10px] text-zinc-500">{{ media.formatted_duration }}</span>

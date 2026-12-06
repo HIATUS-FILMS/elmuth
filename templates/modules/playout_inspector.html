@@ -1,7 +1,7 @@
 <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3"
      id="inspector-content">
     <p id="insp-title" class="text-sm font-medium text-heading mb-1">
-        {{ media.filename if media else 'Select any media' }}
+        {{ (media.medianame or media.filename) if media else 'Select any media' }}
     </p>
     <form class="space-y-3" method="post" action="/playout/edit">
         <input type="hidden"

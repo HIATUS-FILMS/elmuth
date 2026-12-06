@@ -11,7 +11,7 @@ import requests
 from flask import jsonify, render_template, request, session, make_response
 
 from bcolors import console_log
-from media import fetch_media, get_media_row, set_media_graphics
+from media import fetch_media, get_media_row, media_name, set_media_graphics
 from planifier import get_playout_state
 from ffplayout import ffheaders, readaddress, readid
 
@@ -1104,6 +1104,7 @@ def graphics_register(app):
         return response
 
     app.jinja_env.globals["graphics_compositions"] = get_compositions
+    app.jinja_env.globals["media_name"] = media_name
 
     @app.route("/playout/media/graphics", methods=["POST"])
     @flask_login.login_required

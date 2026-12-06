@@ -40,7 +40,7 @@
                            value="{{ layer.name or ('Layer ' ~ layer.layer) }}"
                            class="bg-transparent text-xs font-medium text-zinc-200 focus:outline-none focus:border-b focus:border-zinc-600 truncate">
                     <p class="text-[10px] text-zinc-500 truncate" title="{{ layer_source }}">
-                        {{ layer_source.split("/")[-1] }}
+                        {{ media_name(layer_source) or layer_source.split("/")[-1] }}
                     </p>
                     {% if layer.error %}
                         <p class="text-[10px] text-red-400 truncate">{{ layer.error }}</p>

@@ -63,13 +63,13 @@
                      draggable="true"
                      data-filename="{{ m.filename }}">
                     <div class="min-w-0 flex-1">
-                        <p class="text-zinc-300 font-medium truncate">{{ m.filename }}</p>
+                        <p class="text-zinc-300 font-medium truncate">{{ m.medianame or m.filename }}</p>
                         <p class="text-[10px] text-zinc-500">{{ m.type or 'N/A' }} / {{ m.fam or 'N/A' }}</p>
                     </div>
                     {% if active_comp_id != "logo" %}
                         <button class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition shrink-0 cursor-pointer"
                                 hx-post="/graphics/action"
-                                hx-vals='{{ {"action": "save", "name": m.filename, "source": source} | tojson }}'
+                                hx-vals='{{ {"action": "save", "name": (m.medianame or m.filename), "source": source} | tojson }}'
                                 hx-target="#graphics-layers-panel"
                                 hx-swap="innerHTML"
                                 title="Add to composition">
@@ -122,7 +122,7 @@
                     </div>
                     <p class="text-[10px] truncate {% if not logo_configured %}text-red-400/85{% elif is_logo_selected %}text-zinc-200{% else %}text-zinc-500{% endif %}">
                         {% if logo_configured %}
-                            {{ logo.source.split("/")[-1] }}
+                            {{ media_name(logo.source) or logo.source.split("/")[-1] }}
                         {% else %}
                             Configure logo as soon as possible
                         {% endif %}

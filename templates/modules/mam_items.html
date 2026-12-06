@@ -10,7 +10,7 @@
                hx-target="#inspector-content"
                hx-swap="outerHTML">
         <div class="flex flex-col text-xs text-zinc-400 overflow-hidden">
-            <p class="text-zinc-300 font-medium truncate">{{ m.filename }} {% if m.season %}({{ m.season }}){% endif %}</p>
+            <p class="text-zinc-300 font-medium truncate">{{ m.medianame or m.filename }} {% if m.season %}({{ m.season }}){% endif %}</p>
             <span class="text-[10px] text-zinc-500">Type : {{ m.type or 'N/A' }} / Family : {{ m.fam or 'N/A' }} / Length : {{ m.length or '00:00' }}</span>
             <span class="text-[10px] text-zinc-500 truncate">{{ m.description or '...' }}</span>
             <span class="text-[10px] text-zinc-500">First aired : {{ m.first_aired or 'XX/XX/20XX' }} / Last aired : {{ m.last_aired or 'XX/XX/20XX' }}</span>

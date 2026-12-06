@@ -118,7 +118,7 @@
                         {% elif not is_logo %}
                             <div class="flex items-center justify-center w-full h-full overflow-hidden pointer-events-none">
                                 <span class="text-[10px] text-blue-300/60 truncate px-2">
-                                    {{ layer.settings.source.split("/")[-1] if layer.settings.source else 'Empty Layer' }}
+                                    {{ (media_name(layer.settings.source) or layer.settings.source.split("/")[-1]) if layer.settings.source else 'Empty Layer' }}
                                 </span>
                             </div>
                         {% endif %}
