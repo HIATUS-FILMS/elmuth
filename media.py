@@ -79,6 +79,20 @@ def get_media_row(filename):  # one media of the database, None if unknown
         connect.close()
 
 
+def mark_media_aired(filename, date):  # the first airing is kept, the last airing moves to the date
+    connect = connect_db()
+    try:
+        with connect:
+            connect.execute(
+                """UPDATE media
+                   SET firstaired = COALESCE(NULLIF(firstaired, ''), ?), lastaired = ?
+                   WHERE filename = ?""",
+                (date, date, filename),
+            )
+    finally:
+        connect.close()
+
+
 def media_name(source):  # the name given in the MAM, None if there is none
     if not source:
         return None

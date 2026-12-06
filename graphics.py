@@ -11,8 +11,8 @@ import requests
 from flask import jsonify, render_template, request, session, make_response
 
 from bcolors import console_log
-from media import fetch_media, get_media_row, media_name, set_media_graphics
-from planifier import get_playout_state
+from media import fetch_media, get_media_row, mark_media_aired, media_name, set_media_graphics
+from planifier import get_playing_date, get_playout_state
 from ffplayout import ffheaders, readaddress, readid
 
 MAX_LAYERS = 8
@@ -732,10 +732,27 @@ def composition_apply(state):  # takes the composition linked to a media when it
         set_composition_running(comp_id, True)
 
 
-def watch_once():  # one check of the playout, shared by the logo and the compositions
+AIR_RESTART_TOLERANCE = 1.0  # seconds, elapsed going back by more than this means a new airing
+LAST_AIRED = {"source": None, "elapsed": 0.0}
+
+
+def air_apply(state):  # the first and last airing dates of the media on air
+    source = state["current"]
+    previous = dict(LAST_AIRED)
+    LAST_AIRED.update(source=source, elapsed=state["elapsed"])
+
+    same_media = source == previous["source"]
+    restarted = state["elapsed"] < previous["elapsed"] - AIR_RESTART_TOLERANCE
+    if same_media and not restarted:
+        return
+    mark_media_aired(os.path.basename(source), get_playing_date())
+
+
+def watch_once():  # one check of the playout, shared by the logo, the compositions and the airings
     state = get_playout_state()
     if state is None:
         return  # ffplayout did not answer, nothing changes this time
+    air_apply(state)
     logo_apply(state)
     composition_apply(state)
 

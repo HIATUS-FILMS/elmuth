@@ -13,7 +13,7 @@
             <p class="text-zinc-300 font-medium truncate">{{ m.medianame or m.filename }} {% if m.season %}({{ m.season }}){% endif %}</p>
             <span class="text-[10px] text-zinc-500">Type : {{ m.type or 'N/A' }} / Family : {{ m.fam or 'N/A' }} / Length : {{ m.length or '00:00' }}</span>
             <span class="text-[10px] text-zinc-500 truncate">{{ m.description or '...' }}</span>
-            <span class="text-[10px] text-zinc-500">First aired : {{ m.first_aired or 'XX/XX/20XX' }} / Last aired : {{ m.last_aired or 'XX/XX/20XX' }}</span>
+            <span class="text-[10px] text-zinc-500">First aired : {{ (m.firstaired[8:10] ~ '/' ~ m.firstaired[5:7] ~ '/' ~ m.firstaired[:4]) if m.firstaired else 'XX/XX/20XX' }} / Last aired : {{ (m.lastaired[8:10] ~ '/' ~ m.lastaired[5:7] ~ '/' ~ m.lastaired[:4]) if m.lastaired else 'XX/XX/20XX' }}</span>
         </div>
         <div class="flex items-center gap-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             <button class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition cursor-pointer"

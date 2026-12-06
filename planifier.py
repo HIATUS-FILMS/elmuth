@@ -259,6 +259,7 @@ def get_playout_state():  # media on air, seconds left on it and the next source
     return {
         "current": items[index]["source"],
         "remaining": max(remaining, 0.0),
+        "elapsed": float(current["elapsed"]),
         "next": next_source,
     }
 
