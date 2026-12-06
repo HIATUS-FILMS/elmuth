@@ -74,10 +74,13 @@ elmuth uses the following third party libraries :
 ### Improvements
 - [ ] Fine tuning playlist generator **(Work in progress)**
 - [ ] Complete the settings page
+- [ ] MAM search accept custom name
 
 ### WebUI
 - [ ] Rework buttons style
 - [ ] Adding more toast messages with interactions
+- [x] Template delete button on templates
+- [x] Custom media names displayed
 
 ### Features to add
 - [ ] Json playlist import
