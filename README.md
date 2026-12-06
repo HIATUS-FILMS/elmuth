@@ -24,7 +24,7 @@ Originally conceived for a French WebTV project, the project aims to follow a ro
 
 ## What is the current status of elmuth's development?
 
-The project is approaching the first alpha releases. It should be released within a few months. However, you can test it as development progresses by running it on your machine using ffplayout.
+The project is currently in the alpha stage. Some features work in our test environment but may be unstable on your machines. We are not liable for any incidents. Please back up your ffplayout installation, and if possible, do not use elmuth in a production environment.
 
 Any help will be welcome once the project is a little further along. Since I’m not a professional developer, the first versions will be based on amateur Python 3.14, HTML, Tailwind, HTMX and Javascript code.
 
@@ -69,19 +69,19 @@ elmuth uses the following third party libraries :
   
 *Software license list by pip-licenses 5.5.5 (MIT License)*
 
-## Roadmap (For v1.0)
+## Roadmap (For v26.0)
 
 ### Software base
 - [x] Config file & database support
 - [x] Media scan
-- [x] Playlist generator **(⚠️ Use with caution)**
+- [x] Playlist generator **(ℹ️ Still being fine-tuned)**
 
 ### WebUI
 - [x] Setup wizard
 - [x] Playlist editor
 - [x] Playout control
 - [x] Settings section **(⚠️ Use with caution)**
-- [x] Graphics section **(⚠️ Use with caution / Work in progress)**
+- [x] Graphics section
 - [x] Media asset management
 
 ### ffplayout

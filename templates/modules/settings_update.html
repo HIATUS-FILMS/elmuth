@@ -3,7 +3,7 @@
     <img class="h-8 object-cover"
             src="{{ url_for('static', filename='img/logo.png') }}"
             alt="Logo">
-    <p class="text-xs text-zinc-300">V. {{ elmuth_version }}</p>
+    <p class="text-xs text-zinc-300">v{{ elmuth_version }}</p>
     {% if info.status == 'available' %}
         <p class="text-xs text-blue-400">New update available : {{ info.latest }}</p>
         <a href="{{ info.url }}"
