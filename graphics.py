@@ -13,6 +13,7 @@ from flask import jsonify, render_template, request, session, make_response
 from bcolors import console_log
 from media import fetch_media, get_media_row, mark_media_aired, media_name, set_media_graphics
 from planifier import get_playing_date, get_playout_state
+from toast import with_toast
 from ffplayout import ffheaders, readaddress, readid
 
 MAX_LAYERS = 8
@@ -1058,13 +1059,13 @@ def graphics_register(app):
         session.modified = True
 
         graphics_data = load_comp_into_draft(new_comp)
-        return (
+        return with_toast((
             render_comps_tab(get_logo_status(), compositions, new_id)
             + canvas_oob(graphics_data)
             + layers_oob(
                 render_template("modules/graphics_layers.html", graphics=graphics_data)
             )
-        )
+        ), 'Composition created')
 
     @app.route("/graphics/compositions/play", methods=["POST"])
     @flask_login.login_required
@@ -1133,7 +1134,7 @@ def graphics_register(app):
             response += canvas_oob(draft) + layers_oob(
                 render_template("modules/graphics_layers.html", graphics=draft)
             )
-        return response
+        return with_toast(response, "Composition on air" if comp["running"] else "Composition stopped")
 
     app.jinja_env.globals["graphics_compositions"] = get_compositions
     app.jinja_env.globals["media_name"] = media_name
@@ -1245,7 +1246,7 @@ def graphics_register(app):
             )
 
         session.modified = True
-        return render_comps_tab(get_logo_status(), new_comps, active_id)
+        return with_toast(render_comps_tab(get_logo_status(), new_comps, active_id), "Composition deleted")
 
     @app.route("/graphics/logo/select", methods=["GET"])
     @flask_login.login_required
@@ -1345,4 +1346,4 @@ def graphics_register(app):
         session["draft_graphics"] = draft
         session.modified = True
 
-        return render_comps_tab(get_logo_status(), comps, active_id)
+        return with_toast(render_comps_tab(get_logo_status(), comps, active_id), "Composition renamed")

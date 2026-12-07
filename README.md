@@ -79,7 +79,7 @@ elmuth uses the following third party libraries :
 
 ### WebUI
 - [X] Rework buttons style
-- [ ] Adding more toast messages with interactions
+- [x] Adding more toast messages with interactions
 - [x] Template delete button on templates
 - [x] Custom media names displayed
 

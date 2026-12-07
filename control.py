@@ -52,6 +52,7 @@ from planifier import (
     prepare_items,
 )
 from settings import settings_register
+from toast import with_toast
 from templates import (
     get_media_list_by_family,
     record_template_generation,
@@ -327,6 +328,8 @@ def webserver():
     @app.route("/dashboard", methods=["GET", "POST"])
     @flask_login.login_required
     def dashboard_page():
+        # a new page starts with a fresh queue, so it scrolls to the item on air at its first load
+        session.pop("queue_current", None)
         return render_template("dashboard.html", media=getinfo_current_media())
 
     @app.route("/dashboard/status")
@@ -513,7 +516,12 @@ def webserver():
                     else:
                         item["formatted_duration"] = f"{minutes:02d}:{seconds:02d}"
 
-            return render_template("modules/playlist.html", playlist=items)
+            response = make_response(render_template("modules/playlist.html", playlist=items))
+            if current_index is not None and session.get("queue_current") != current_index:
+                # the item on air changed for this browser, htmx scrolls to it after the swap
+                response.headers["HX-Reswap"] = "innerHTML show:#queue-current:top"
+                session["queue_current"] = current_index
+            return response
 
         return jsonify({"error": "Unable to fetch your data"}), 500
 
@@ -627,26 +635,34 @@ def webserver():
     @app.route("/dashboard/prev")  # action when previous button clicked
     @flask_login.login_required
     def dashboard_prev():
-        sendinfo_prev()
-        return "", 204
+        result = sendinfo_prev()
+        if result is None:
+            return with_toast("", "ffplayout did not answer"), 204
+        return with_toast("", 'Previous item'), 204
 
     @app.route("/dashboard/play")  # action when play button clicked
     @flask_login.login_required
     def dashboard_play():
-        sendinfo_play()
-        return "", 204
+        result = sendinfo_play()
+        if result is None:
+            return with_toast("", "ffplayout did not answer"), 204
+        return with_toast("", 'Playout started'), 204
 
     @app.route("/dashboard/stop")  # action when stop button clicked
     @flask_login.login_required
     def dashboard_stop():
-        sendinfo_stop()
-        return "", 204
+        result = sendinfo_stop()
+        if result is None:
+            return with_toast("", "ffplayout did not answer"), 204
+        return with_toast("", 'Playout stopped'), 204
 
     @app.route("/dashboard/next")  # action when next button clicked
     @flask_login.login_required
     def dashboard_next():
-        sendinfo_next()
-        return "", 204
+        result = sendinfo_next()
+        if result is None:
+            return with_toast("", "ffplayout did not answer"), 204
+        return with_toast("", 'Next item'), 204
 
     @app.route("/dashboard/text", methods=["GET", "POST"])  # ffplayout message data
     @flask_login.login_required
@@ -941,7 +957,7 @@ def webserver():
     @flask_login.login_required
     def templates_create():
         template_data = template_create_new()
-        return render_template("modules/templates_list.html", templates=template_data)
+        return with_toast(render_template("modules/templates_list.html", templates=template_data), 'Template created')
 
     @app.route("/templates/select", methods=["GET"])
     @flask_login.login_required
@@ -975,7 +991,7 @@ def webserver():
                 + "</div>"
             )
 
-            return editor_html + list_html
+            return with_toast(editor_html + list_html, "Template renamed")
 
         return redirect("/templates")
 
@@ -1000,15 +1016,15 @@ def webserver():
                 'id="template-editor-container" hx-swap-oob="outerHTML"',
                 1,
             )
-            return list_html + editor_html
-        return list_html
+            return with_toast(list_html + editor_html, "Template deleted")
+        return with_toast(list_html, "Template deleted")
 
     @app.route("/templates/block_add", methods=["POST"])
     @flask_login.login_required
     def templates_block_add():
         template_key = request.form.get("template_key")
         template_add_block(template_key, request.form)
-        return templates_render_modules(template_key)
+        return with_toast(templates_render_modules(template_key), 'Block added')
 
     @app.route("/templates/block/new", methods=["GET"])
     @flask_login.login_required
@@ -1028,7 +1044,7 @@ def webserver():
         template_key = request.form.get("template_key")
         block_index = int(request.form.get("block_index", 0))
         template_update_block(template_key, block_index, request.form)
-        return templates_render_modules(template_key)
+        return with_toast(templates_render_modules(template_key), 'Block saved')
 
     @app.route("/templates/block_delete", methods=["POST"])
     @flask_login.login_required
@@ -1037,7 +1053,7 @@ def webserver():
         block_index = int(request.args.get("index", 0))
 
         template_delete_block(template_key, block_index)
-        return templates_render_modules(template_key)
+        return with_toast(templates_render_modules(template_key), 'Block deleted')
 
     @app.route("/templates/options")
     @flask_login.login_required

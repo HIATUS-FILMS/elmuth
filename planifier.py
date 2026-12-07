@@ -9,6 +9,7 @@ import requests
 from flask import Response, jsonify, make_response, redirect, render_template, request, session
 
 from bcolors import bcolors
+from toast import with_toast
 from ffplayout import ffheaders, getinfo_current_media, readaddress, readconfig, readid
 from media import connect_db
 
@@ -541,11 +542,11 @@ def playlist_register(app):
             or datetime.date.today().strftime("%Y-%m-%d")
         )
 
-        return render_template(
+        return with_toast(render_template(
             "modules/playout_editor.html",
             playlist=prepare_items(fetch_api_items(selected_date), selected_date),
             selected_date=selected_date,
-        )
+        ), 'Added to the playlist')
 
     @app.route("/playout/playlist_save_all", methods=["POST"])
     @flask_login.login_required
@@ -588,7 +589,7 @@ def playlist_register(app):
                     + f" [SUCCESS] Playlist saved for {selected_date}"
                     + bcolors.ENDC
                 )
-                return "", 204
+                return with_toast("", "Playlist saved"), 204
             else:
                 return jsonify({"error": "Failed to save"}), 500
 
@@ -670,11 +671,11 @@ def playlist_register(app):
                 else:
                     item["formatted_duration"] = f"{minutes:02d}:{seconds:02d}"
 
-        return render_template(
+        return with_toast(render_template(
             "modules/playout_editor.html",
             playlist=prepare_items(api_items, selected_date),
             selected_date=selected_date,
-        )
+        ), 'Item removed')
 
     @app.route("/playout/playlist_clear", methods=["POST"])
     @flask_login.login_required
@@ -692,11 +693,11 @@ def playlist_register(app):
         }
         session.modified = True
 
-        return render_template(
+        return with_toast(render_template(
             "modules/playout_editor.html",
             playlist=prepare_items(api_items, selected_date),
             selected_date=selected_date,
-        )
+        ), 'Playlist cleared')
 
     @app.route("/playout/playlist_download", methods=["GET"])
     @flask_login.login_required
