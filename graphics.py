@@ -61,14 +61,18 @@ def get_media_size(source):
     return 0, 0
 
 
-def get_media_list():
+def get_media_list(search=""):  # media of the database, matched on the file name or on the MAM name
     medias_list = []
     try:
         with sqlite3.connect("databases/medias.db") as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
+            pattern = "%" + search.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
             cursor.execute(
-                "SELECT * FROM media ORDER BY filename LIMIT ?", (MEDIA_LIMIT,)
+                """SELECT * FROM media
+                   WHERE filename LIKE ? ESCAPE '!' OR COALESCE(medianame, '') LIKE ? ESCAPE '!'
+                   ORDER BY filename LIMIT ?""",
+                (pattern, pattern, MEDIA_LIMIT),
             )
             medias_list = cursor.fetchall()
     except Exception as e:
@@ -998,6 +1002,17 @@ def graphics_register(app):
             return "", 204
 
         return jsonify({"error": "Failed to save"}), 500
+
+    @app.route("/graphics/assets/filter", methods=["GET"])
+    @flask_login.login_required
+    def graphics_assets_filter():
+        return render_template(
+            "modules/graphics_assets_items.html",
+            medias=get_media_list(request.args.get("search", "")),
+            active_comp_id=(
+                "logo" if session.get("active_comp_id") == "logo" else get_active_comp().get("id")
+            ),
+        )
 
     @app.route("/graphics/left_tab", methods=["GET"])
     @flask_login.login_required

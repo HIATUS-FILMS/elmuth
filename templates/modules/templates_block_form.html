@@ -159,21 +159,21 @@
             {% if block %}
                 <div class="flex gap-2">
                     <button type="submit"
-                            class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-1/2 items-center justify-center transition cursor-pointer">
+                            class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
                         Save block
                     </button>
                     <button type="button"
                             hx-get="/templates/block/new?name={{ current_key }}"
                             hx-target="#templates-block-form"
                             hx-swap="outerHTML"
-                            class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-zinc-300 font-medium py-2 px-4 rounded-lg w-1/2 items-center justify-center transition cursor-pointer">
+                            class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
                         Cancel
                     </button>
                 </div>
             {% else %}
                 <button type="submit"
                         {% if is_full %}disabled{% endif %}
-                        class="flex bg-transparent border border-zinc-800/80 {% if is_full %}opacity-50 cursor-not-allowed bg-zinc-950/50 text-zinc-500 border-zinc-900{% else %}hover:bg-zinc-700 text-white cursor-pointer{% endif %} font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition">
+                        class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer{% if is_full %} opacity-50 cursor-not-allowed{% endif %}">
                     {% if is_full %}Template full (24h filled){% else %}Add{% endif %}
                 </button>
             {% endif %}

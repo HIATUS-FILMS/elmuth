@@ -72,19 +72,19 @@ elmuth uses the following third party libraries :
 ## Roadmap (For v26.1)
 
 ### Improvements
-- [ ] Fine tuning playlist generator **(Work in progress)**
+- [ ] Fine tuning playlist generator
 - [ ] Complete the settings page
-- [ ] MAM search accept custom name
+- [x] MAM search accept custom name
 - [x] Queue anchor on current media
 
 ### WebUI
-- [ ] Rework buttons style
+- [X] Rework buttons style
 - [ ] Adding more toast messages with interactions
 - [x] Template delete button on templates
 - [x] Custom media names displayed
 
 ### Features to add
-- [ ] Json playlist import
+- [x] Json playlist import
 - [x] Auto first & last aired (MAM)
 - [x] Auto first & last generated (Templates)
-- [ ] Search field in "Graphics > Assets" part
+- [x] Search field in "Graphics > Assets" part

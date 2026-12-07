@@ -6,7 +6,7 @@ import time
 
 import flask_login
 import requests
-from flask import Response, jsonify, redirect, render_template, request, session
+from flask import Response, jsonify, make_response, redirect, render_template, request, session
 
 from bcolors import bcolors
 from ffplayout import ffheaders, getinfo_current_media, readaddress, readconfig, readid
@@ -319,6 +319,33 @@ def prepare_items(api_items, date):
         format_duration(item)
     return items
 
+def parse_playlist_file(raw, selected_date):  # (playlist for the date, None) or (None, error message)
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None, "The file is not a valid JSON file"
+
+    items = data.get("program") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        return None, "No program list found in the file"
+
+    program = []
+    for index, item in enumerate(items, start=1):
+        if not isinstance(item, dict) or not isinstance(item.get("source"), str) or not item["source"]:
+            return None, f"Item {index} has no source"
+        try:
+            start = float(item.get("in", 0))
+            duration = float(item.get("duration", 0))
+            end = float(item.get("out", duration))
+        except (TypeError, ValueError):
+            return None, f"Item {index} has a wrong in, out or duration value"
+        if duration <= 0 or end <= start:
+            return None, f"Item {index} has an invalid in/out range"
+        program.append({**item, "in": start, "out": end, "duration": duration})
+
+    return {"date": selected_date, "program": program}, None
+
+
 def playlist_register(app):
 
     @app.route("/playout/playlist_load", methods=["GET"])
@@ -418,6 +445,62 @@ def playlist_register(app):
                 + bcolors.ENDC
             )
             return jsonify({"status": "error", "message": str(e)}), 500
+
+    @app.route("/playout/playlist_import", methods=["POST"])
+    @flask_login.login_required
+    def playlist_import():  # replaces the playlist of the selected day with the uploaded JSON
+        selected_date = request.form.get("playlist_date") or request.args.get("date")
+        uploaded = request.files.get("file")
+        if not selected_date or uploaded is None:
+            return jsonify({"error": "Missing date or file"}), 400
+
+        playlist, error = parse_playlist_file(uploaded.read(), selected_date)
+        if error:
+            response = make_response(
+                render_template(
+                    "modules/playout_editor.html",
+                    playlist=prepare_items(fetch_api_items(selected_date), selected_date),
+                    selected_date=selected_date,
+                )
+            )
+            response.headers["HX-Trigger"] = json.dumps({"toast": error})
+            return response
+
+        try:
+            save_response = requests.post(
+                f"{readaddress()}/api/playlist/{readid()}",
+                headers=ffheaders(),
+                json=playlist,
+                timeout=15,
+            )
+        except Exception as e:
+            save_response = None
+            error = f"ffplayout did not answer : {e}"
+
+        if save_response is None or save_response.status_code not in (200, 201, 204):
+            error = error or f"ffplayout refused the playlist ({save_response.status_code})"
+            response = make_response(
+                render_template(
+                    "modules/playout_editor.html",
+                    playlist=prepare_items(fetch_api_items(selected_date), selected_date),
+                    selected_date=selected_date,
+                )
+            )
+            response.headers["HX-Trigger"] = json.dumps({"toast": error})
+            return response
+
+        # the imported playlist replaces the drafts of the day, as a save does
+        session.pop("draft_playlist", None)
+        session.pop("draft_deleted", None)
+        response = make_response(
+            render_template(
+                "modules/playout_editor.html",
+                playlist=prepare_items(fetch_api_items(selected_date), selected_date),
+                selected_date=selected_date,
+            )
+        )
+        response.headers["HX-Trigger"] = json.dumps({"toast": f"Playlist imported for {selected_date}"})
+        return response
 
     @app.route("/playout/playlist_draft_add", methods=["POST"])
     @flask_login.login_required

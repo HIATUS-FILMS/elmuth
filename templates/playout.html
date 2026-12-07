@@ -38,26 +38,23 @@
                                hx-target="#playlist-container"
                                hx-trigger="change">
                     </div>
-                    <div class="w-1/6">
-                        <button hx-post="/playout/playlist_save_all"
+                    <div class="w-4/6 flex items-center justify-end gap-1">
+                        <button title="Apply" hx-post="/playout/playlist_save_all"
                                 hx-include="#playlist-date"
                                 hx-on::after-request="window.location.reload()"
-                                class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
-                            <svg class="fill-current w-4 h-4 mr-2"
+                                class="flex w-7 h-7 rounded-lg items-center justify-center transition cursor-pointer bg-transparent border border-zinc-700 hover:bg-zinc-700/50 text-zinc-500 hover:text-zinc-300">
+                            <svg class="fill-current w-3.5 h-3.5"
                                  xmlns="http://www.w3.org/2000/svg"
                                  viewBox="0 0 24 24">
                                 <path d="M0 0h24v24H0z" fill="none" />
                                 <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m4 12l6 6L20 6" />
                             </svg>
-                            <span>Apply</span>
                         </button>
-                    </div>
-                    <div class="w-1/6">
-                        <button hx-post="/playout/playlist_draft_delete"
+                        <button title="Del item" hx-post="/playout/playlist_draft_delete"
                                 hx-include="#playlist-date, [name='selected']"
                                 hx-target="#playlist-container"
-                                class="flex rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 font-medium py-2 px-4 w-full items-center justify-center opacity-40 pointer-events-none group-has-[:checked]/pl:opacity-100 group-has-[:checked]/pl:pointer-events-auto">
-                            <svg class="mr-2 w-4 h-4"
+                                class="flex w-7 h-7 rounded-lg items-center justify-center transition cursor-pointer bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 opacity-40 pointer-events-none group-has-[:checked]/pl:opacity-100 group-has-[:checked]/pl:pointer-events-auto">
+                            <svg class="w-3.5 h-3.5"
                                  xmlns="http://www.w3.org/2000/svg"
                                  fill="none"
                                  viewBox="0 0 24 24"
@@ -65,34 +62,27 @@
                                  stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                             </svg>
-                            <span>Del item</span>
                         </button>
-                    </div>
-                    <div class="w-1/6">
-                        <button hx-post="/playout/playlist_clear"
+                        <button title="Clear" hx-post="/playout/playlist_clear"
                                 hx-include="#playlist-date"
                                 hx-target="#playlist-container"
-                                class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
-                            <svg class="fill-current w-4 h-4 mr-2"
+                                class="flex w-7 h-7 rounded-lg items-center justify-center transition cursor-pointer bg-transparent border border-zinc-700 hover:bg-zinc-700/50 text-zinc-500 hover:text-zinc-300">
+                            <svg class="fill-current w-3.5 h-3.5"
                                  xmlns="http://www.w3.org/2000/svg"
                                  viewBox="0 0 14 14">
                                 <path d="M0 0h14v14H0z" fill="none" />
                                 <path fill="currentColor" fill-rule="evenodd" d="M7.106.087a.75.75 0 0 1 .413.977L4.8 7.779c.354.124.714.312 1.03.564c.55.439.998 1.1.998 1.979c0 .535.131.98.33 1.344c.318.584 1.016.793 1.682.793a.75.75 0 0 1 0 1.5h-.09v.01H2.251c-1.048 0-2.154-.701-2.182-1.925c-.023-1.026.195-2.193.815-3.084c.52-.747 1.303-1.27 2.368-1.361L6.13.5a.75.75 0 0 1 .977-.413m6.075 13.872a.75.75 0 0 0 0-1.5h-1.927a.75.75 0 1 0 0 1.5zm-.142-3.472a.75.75 0 0 1-.75.75h-1.916a.75.75 0 1 1 0-1.5h1.916a.75.75 0 0 1 .75.75m-1.785-2.073a.75.75 0 0 0 0-1.5H9.338a.75.75 0 1 0 0 1.5z" clip-rule="evenodd" />
                             </svg>
-                            <span>Clear</span>
                         </button>
-                    </div>
-                    <div class="w-1/6">
-                        <a href="/playout/playlist_download"
+                        <a title="Download" href="/playout/playlist_download"
                            onclick="this.href='/playout/playlist_download?playlist_date=' + document.getElementById('playlist-date').value;"
-                           class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
-                            <svg class="fill-current w-4 h-4 mr-2"
+                           class="flex w-7 h-7 rounded-lg items-center justify-center transition cursor-pointer bg-transparent border border-zinc-700 hover:bg-zinc-700/50 text-zinc-500 hover:text-zinc-300">
+                            <svg class="fill-current w-3.5 h-3.5"
                                  xmlns="http://www.w3.org/2000/svg"
                                  viewBox="0 0 24 24">
                                 <path d="M0 0h24v24H0z" fill="none" />
                                 <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 17c0 .93 0 1.395.102 1.777a3 3 0 0 0 2.121 2.121C5.605 21 6.07 21 7 21h10c.93 0 1.395 0 1.776-.102a3 3 0 0 0 2.122-2.121C21 18.395 21 17.93 21 17m-4.5-5.5S13.186 16 12 16s-4.5-4.5-4.5-4.5M12 15V3" />
                             </svg>
-                            <span>Download</span>
                         </a>
                     </div>
                 </div>
@@ -122,7 +112,7 @@
                                     hx-post="/playout/playlist_copy"
                                     hx-include="#copy-date, #playlist-date"
                                     hx-confirm="Overwrite the current playlist?"
-                                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
+                                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
                                 <svg class="fill-current w-4 h-4 mr-2"
                                      xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 24 24">
@@ -152,7 +142,7 @@
                         </div>
                         <div class="flex gap-2 mt-2">
                             <button onclick="window.location='/templates'"
-                                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
+                                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
                                 <svg class="fill-current w-4 h-4 mr-2"
                                      xmlns="http://www.w3.org/2000/svg"
                                      width="1em"
@@ -163,18 +153,32 @@
                                 </svg>
                                 <span>Templates</span>
                             </button>
-                            <button class="cursor-not-allowed flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center">
-                                <svg class="fill-current w-4 h-4 mr-2"
+                            <form class="w-full"
+                                  hx-encoding="multipart/form-data">
+                                <label class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer cursor-pointer">
+                                    <svg class="fill-current w-4 h-4 mr-2"
                                      xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 24 24">
                                     <path d="M0 0h24v24H0z" fill="none" />
                                     <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 17c0 .93 0 1.395.102 1.776a3 3 0 0 0 2.121 2.122C5.605 21 6.07 21 7 21h10c.93 0 1.395 0 1.776-.102a3 3 0 0 0 2.122-2.122C21 18.396 21 17.93 21 17m-4.5-9.5S13.186 3 12 3S7.5 7.5 7.5 7.5M12 4v12" />
                                 </svg>
-                                <span>Upload</span>
-                            </button>
+                                    <span>Import</span>
+                                    <input type="file"
+                                           name="file"
+                                           accept=".json,application/json"
+                                           class="hidden"
+                                           hx-post="/playout/playlist_import"
+                                           hx-encoding="multipart/form-data"
+                                           hx-include="#playlist-date"
+                                           hx-target="#playlist-container"
+                                           hx-swap="innerHTML"
+                                           hx-trigger="change"
+                                           hx-confirm="Replace the playlist of the selected day with this file?">
+                                </label>
+                            </form>
                             <button hx-post="/templates/generate"
                                     hx-include="#template-select, #playlist-date"
-                                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white font-medium py-2 px-4 rounded-lg w-full items-center justify-center cursor-pointer">
+                                    class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer cursor-pointer">
                                 <svg class="fill-current w-4 h-4 mr-2"
                                      xmlns="http://www.w3.org/2000/svg"
                                      viewBox="0 0 16 16">
