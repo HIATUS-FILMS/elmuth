@@ -50,6 +50,14 @@
                    type="text">
         </div>
         <div class="flex flex-col gap-1">
+            <label class="block mb-1 text-sm font-medium text-heading">Episode</label>
+            <input name="episode"
+                   id="episode"
+                   value="{{ media.episode if media and media.episode else '' }}"
+                   class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"
+                   type="text">
+        </div>
+        <div class="flex flex-col gap-1">
             <label class="block mb-1 text-sm font-medium text-heading">Description</label>
             <textarea name="description"
                       id="description"

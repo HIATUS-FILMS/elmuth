@@ -749,19 +749,21 @@ def playlist_register(app):
             first = request.form.get("first", "") or None
             last = request.form.get("last", "") or None
             season = request.form.get("season", "")
+            episode = request.form.get("episode", "")
 
             try:
                 with connect_db() as authdb:
                     cursor_auth = authdb.cursor()
                     cursor_auth.execute(
                         """UPDATE media 
-                        SET medianame = ?, type = ?, fam = ?, season = ?, description = ?, firstaired = ?, lastaired = ? 
+                        SET medianame = ?, type = ?, fam = ?, season = ?, episode = ?, description = ?, firstaired = ?, lastaired = ? 
                         WHERE filename = ?""",
                         (
                             name,
                             type,
                             family,
                             season,
+                            episode,
                             description,
                             first,
                             last,

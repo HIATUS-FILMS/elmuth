@@ -1,8 +1,10 @@
 # Audio settings of the playout, sent to ffplayout (PlayoutConfig.audio)
 
 
+import flask_login
 import requests
 from flask import request
+from markupsafe import Markup
 
 from bcolors import console_log
 from ffplayout import ffheaders, readaddress, readid
@@ -61,6 +63,71 @@ ADVANCED_FIELDS = [
 
 NUMBER_FIELDS = [key for key, *_ in BASIC_FIELDS + ADVANCED_FIELDS]
 
+# compressor presets : starting points, to check on air. A preset other than Custom sets all its values when saved.
+COMPRESSOR_KEYS = (
+    "compressor_ratio", "compressor_threshold_dbfs", "compressor_knee_db",
+    "compressor_attack_ms", "compressor_release_ms", "compressor_strong_release_ms", "compressor_hold_ms",
+)
+COMPRESSOR_PRESETS = {
+    "soft": {"label": "Soft", "values": {
+        "compressor_ratio": 2.0, "compressor_threshold_dbfs": -22.0, "compressor_knee_db": 10.0,
+        "compressor_attack_ms": 10.0, "compressor_release_ms": 1500.0, "compressor_strong_release_ms": 800.0, "compressor_hold_ms": 100.0}},
+    "standard": {"label": "Standard", "values": {
+        "compressor_ratio": 3.0, "compressor_threshold_dbfs": -26.0, "compressor_knee_db": 6.0,
+        "compressor_attack_ms": 5.0, "compressor_release_ms": 1200.0, "compressor_strong_release_ms": 500.0, "compressor_hold_ms": 100.0}},
+    "hard": {"label": "Hard", "values": {
+        "compressor_ratio": 5.0, "compressor_threshold_dbfs": -30.0, "compressor_knee_db": 3.0,
+        "compressor_attack_ms": 2.0, "compressor_release_ms": 600.0, "compressor_strong_release_ms": 250.0, "compressor_hold_ms": 100.0}},
+}
+
+
+def compressor_preset(audio):  # the preset whose values match the current ones, "custom" otherwise
+    for key, preset in COMPRESSOR_PRESETS.items():
+        if all(abs(float(audio.get(name, 0)) - value) < 1e-6 for name, value in preset["values"].items()):
+            return key
+    return "custom"
+
+
+def compressor_curve(threshold, ratio, knee):  # SVG path of the transfer curve, -60..0 dB on both axes, 120 units wide
+    def to_x(db):
+        return (db + 60) / 60 * 120
+
+    def to_y(db):
+        return 120 - (db + 60) / 60 * 120
+
+    ratio = max(float(ratio), 1.0)
+    knee = max(float(knee), 0.0)
+    points = []
+    for step in range(-60, 1, 2):
+        level = float(step)
+        if knee > 0 and 2 * (level - threshold) > -knee and 2 * (level - threshold) < knee:
+            out = level + (1 / ratio - 1) * (level - threshold + knee / 2) ** 2 / (2 * knee)
+        elif level > threshold:
+            out = threshold + (level - threshold) / ratio
+        else:
+            out = level
+        out = max(-60.0, min(0.0, out))
+        points.append(f"{to_x(level):.1f},{to_y(out):.1f}")
+    return {
+        "path": "M " + " L ".join(points),
+        "threshold_x": round(to_x(max(-60.0, min(0.0, threshold))), 1),
+        "threshold_y": round(to_y(max(-60.0, min(0.0, threshold))), 1),
+    }
+
+
+def curve_svg(curve):  # the compressor curve as SVG, the same markup on page load and on live update
+    return Markup(
+        '<svg id="compressor-curve" viewBox="-6 -6 132 132" class="w-28 h-28 rounded-lg bg-zinc-950 border border-zinc-800">'
+        '<line x1="0" y1="120" x2="120" y2="0" stroke="currentColor" class="text-zinc-700" stroke-dasharray="2 3"/>'
+        f'<line x1="{curve["threshold_x"]}" y1="0" x2="{curve["threshold_x"]}" y2="120" class="text-zinc-600" stroke="currentColor" stroke-dasharray="3 3"/>'
+        f'<path d="{curve["path"]}" fill="none" stroke="currentColor" stroke-width="2" class="text-blue-400"/>'
+        "</svg>"
+    )
+
+
+def scale_pct(value, low, high):  # position of a value on a scale, clamped to 0..100
+    return round(max(0.0, min(100.0, (float(value) - low) / (high - low) * 100)), 2)
+
 
 def get_audio_config():  # the audio part of the playout config, None if ffplayout does not answer
     try:
@@ -95,7 +162,7 @@ def audio_state():  # everything the audio card needs, the typed values are show
         for key in NUMBER_FIELDS:
             if key in request.form:
                 audio[key] = request.form[key]
-    return {
+    state = {
         "audio": audio,
         "preset": current_preset(audio) if audio else "custom",
         "presets": PRESETS,
@@ -104,6 +171,22 @@ def audio_state():  # everything the audio card needs, the typed values are show
         "loudness_on": bool(audio) and audio.get("loudness_scope") != LOUDNESS_OFF,
         "loudness_off": LOUDNESS_OFF,
     }
+    if audio:
+        state["comp_preset"] = compressor_preset(audio)
+        state["comp_presets"] = COMPRESSOR_PRESETS
+        state["curve"] = compressor_curve(
+            float(audio.get("compressor_threshold_dbfs", -26)),
+            float(audio.get("compressor_ratio", 3)),
+            float(audio.get("compressor_knee_db", 6)),
+        )
+        state["marks"] = {
+            "target": scale_pct(audio.get("loudness_target_lufs", -23), -40, 0),
+            "peak": scale_pct(audio.get("loudness_true_peak_ceiling_dbtp", -1), -6, 0),
+            "pause": scale_pct(audio.get("pause_threshold_dbfs", -55), -80, 0),
+            "volume": scale_pct(audio.get("volume", 1), 0, 1.5),
+            "gate": scale_pct(audio.get("loudness_silence_gate_lufs", -60), -80, 0),
+        }
+    return state
 
 
 def audio_read_form(form):  # (payload for ffplayout, errors), the chosen standard fills the target and true peak
@@ -121,6 +204,10 @@ def audio_read_form(form):  # (payload for ffplayout, errors), the chosen standa
     if preset and "loudness_target_lufs" in preset:
         payload["loudness_target_lufs"] = preset["loudness_target_lufs"]
         payload["loudness_true_peak_ceiling_dbtp"] = preset["loudness_true_peak_ceiling_dbtp"]
+
+    compressor = COMPRESSOR_PRESETS.get(form.get("compressor_preset", "custom"))
+    if compressor:
+        payload.update(compressor["values"])
 
     payload["loudness_scope"] = LOUDNESS_ON if form.get("loudness_on") == "on" else LOUDNESS_OFF
     return payload, errors
@@ -146,3 +233,15 @@ def audio_apply(payload, restart=False):  # sends the audio part to ffplayout, r
 
 def audio_register(app):  # the audio card of the settings page reads the state through this global
     app.jinja_env.globals["audio_state"] = audio_state
+    app.jinja_env.globals["audio_curve_svg"] = curve_svg
+
+    @app.route("/settings/audio/curve", methods=["GET"])
+    @flask_login.login_required
+    def audio_curve():  # the curve for the values typed in the compressor fields, refreshed live
+        try:
+            threshold = float(request.args.get("compressor_threshold_dbfs", -26))
+            ratio = float(request.args.get("compressor_ratio", 3))
+            knee = float(request.args.get("compressor_knee_db", 6))
+        except ValueError:
+            return "", 400
+        return curve_svg(compressor_curve(threshold, ratio, knee))

@@ -1,0 +1,140 @@
+{% set s = processing_state() %}
+{% macro stepper(key, label, value, step) %}
+<div class="flex flex-col gap-1">
+    <label for="processing-{{ key }}" class="block text-sm font-medium text-heading">{{ label }}</label>
+    <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+        <button type="button"
+                onclick="this.nextElementSibling.stepDown()"
+                class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
+            −
+        </button>
+        <input id="processing-{{ key }}"
+               name="{{ key }}"
+               value="{{ value }}"
+               step="{{ step }}"
+               type="number"
+               class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+        <button type="button"
+                onclick="this.previousElementSibling.stepUp()"
+                class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
+            +
+        </button>
+    </div>
+</div>
+{% endmacro %}
+<div id="processing-settings" class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+    <p class="text-sm font-medium text-heading mb-1">Processing</p>
+    <p class="text-[10px] text-zinc-500">Program format shared by all clips, and VTT subtitles. Saved with the settings.</p>
+    {% if not s %}
+        <p class="text-[10px] text-red-400">ffplayout did not answer, the processing settings are unavailable.</p>
+    {% else %}
+    <div class="grid grid-cols-3 gap-2">
+        {{ stepper('width', 'Width', s.width, '2') }}
+        {{ stepper('height', 'Height', s.height, '2') }}
+        {{ stepper('fps', 'Frame rate (FPS)', s.fps, '0.01') }}
+    </div>
+    <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+        <input type="checkbox" name="vtt_enable" {% if s.vtt_enable %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+        Enable VTT (HLS only, needs a .vtt file with the same name as the video)
+    </label>
+    <div class="grid grid-cols-2 gap-2">
+        <div class="flex flex-col gap-1">
+            <label class="block text-sm font-medium text-heading">VTT dummy file</label>
+            <input name="vtt_dummy" type="text" value="{{ s.vtt_dummy }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+        </div>
+        <div class="flex flex-col gap-1">
+            <label class="block text-sm font-medium text-heading">VTT name</label>
+            <input name="vtt_name" type="text" value="{{ s.vtt_name }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+        </div>
+        <div class="flex flex-col gap-1">
+            <label class="block text-sm font-medium text-heading">VTT language</label>
+            <input name="vtt_language" type="text" value="{{ s.vtt_language }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+        </div>
+        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer self-end pb-1.5">
+            <input type="checkbox" name="vtt_default" {% if s.vtt_default %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+            VTT default track
+        </label>
+    </div>
+    {% endif %}
+</div>
+<div id="recording-settings" class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+    <p class="text-sm font-medium text-heading mb-1">Recording</p>
+    {% if s %}
+    <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+        <input type="checkbox" name="rec_enable" {% if s.rec_enable %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+        Enable recording
+    </label>
+    <div class="flex flex-col gap-1">
+        <label class="block text-sm font-medium text-heading">Recording path</label>
+        <input name="rec_path" type="text" value="{{ s.rec_path }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+    </div>
+    <div class="grid grid-cols-3 gap-2">
+        {{ stepper('rec_segment', 'Segment duration (s)', s.rec_segment, '1') }}
+        {{ stepper('rec_retention', 'Retention (days, 0 = unlimited)', s.rec_retention, '1') }}
+        {{ stepper('rec_free_space', 'Minimum free space (GB, 0 = off)', s.rec_free_space, '1') }}
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+        <div class="flex flex-col gap-1">
+            <label class="block text-sm font-medium text-heading">Video codec</label>
+            <select name="rec_video_codec" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                {% for name, label in s.rec_video_codecs %}
+                    <option value="{{ name }}" {% if name == s.rec_video_codec %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="flex flex-col gap-1">
+            <label class="block text-sm font-medium text-heading">Audio codec</label>
+            <select name="rec_audio_codec" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                {% for name, label in s.rec_audio_codecs %}
+                    <option value="{{ name }}" {% if name == s.rec_audio_codec %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    <p class="text-[10px] text-zinc-500">Options below are those of the saved codec. A new codec gets its default options when you save; the options then show on the next load.</p>
+    {% if s.rec_video_settings %}
+    <div class="grid grid-cols-3 gap-2">
+        {% for opt in s.rec_video_settings %}
+            <div class="flex flex-col gap-1">
+                <label class="block text-xs font-medium text-heading">{{ opt.label }}</label>
+                {% if opt.kind == 'select' %}
+                <select name="vopt__{{ opt.key }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                    {% for choice in opt.choices %}
+                        <option value="{{ choice.value }}" {% if choice.value == opt.value %}selected{% endif %}>{{ choice.label }}</option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                    <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button>
+                    <input name="vopt__{{ opt.key }}" type="number" step="any" value="{{ opt.value }}"{% if opt.minimum is not none %} min="{{ opt.minimum }}"{% endif %}{% if opt.maximum is not none %} max="{{ opt.maximum }}"{% endif %} class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button>
+                </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if s.rec_audio_settings %}
+    <div class="grid grid-cols-3 gap-2">
+        {% for opt in s.rec_audio_settings %}
+            <div class="flex flex-col gap-1">
+                <label class="block text-xs font-medium text-heading">{{ opt.label }}</label>
+                {% if opt.kind == 'select' %}
+                <select name="aopt__{{ opt.key }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                    {% for choice in opt.choices %}
+                        <option value="{{ choice.value }}" {% if choice.value == opt.value %}selected{% endif %}>{{ choice.label }}</option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                    <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button>
+                    <input name="aopt__{{ opt.key }}" type="number" step="any" value="{{ opt.value }}"{% if opt.minimum is not none %} min="{{ opt.minimum }}"{% endif %}{% if opt.maximum is not none %} max="{{ opt.maximum }}"{% endif %} class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                    <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button>
+                </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endif %}
+</div>

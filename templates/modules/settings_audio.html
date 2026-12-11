@@ -1,66 +1,144 @@
 {% set s = audio_state() %}
 {% macro stepper(key, label, value, step, default) %}
 <div class="flex flex-col gap-1">
-    <label for="audio-{{ key }}" class="block text-sm font-medium text-heading">{{ label }}</label>
+    <label for="audio-{{ key }}" class="block text-xs font-medium text-heading">{{ label }}</label>
     <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-        <button type="button"
-                onclick="this.nextElementSibling.stepDown()"
-                class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-            −
-        </button>
-        <input id="audio-{{ key }}"
-               name="{{ key }}"
-               value="{{ value }}"
-               step="{{ step }}"
-               type="number"
-               class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-        <button type="button"
-                onclick="this.previousElementSibling.stepUp()"
-                class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-            +
-        </button>
+        <button type="button" onclick="this.nextElementSibling.stepDown(); this.nextElementSibling.dispatchEvent(new Event('input', {bubbles: true}))" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button>
+        <input id="audio-{{ key }}" name="{{ key }}" value="{{ value }}" step="{{ step }}" type="number" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+        <button type="button" onclick="this.previousElementSibling.stepUp(); this.previousElementSibling.dispatchEvent(new Event('input', {bubbles: true}))" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button>
     </div>
     {% if default %}<p class="text-[10px] text-zinc-500">Default: {{ default }}</p>{% endif %}
 </div>
 {% endmacro %}
+{% macro pill(name, value, label, checked) %}
+<label class="relative cursor-pointer">
+    <input type="radio" name="{{ name }}" value="{{ value }}" class="sr-only peer" {% if checked %}checked{% endif %}>
+    <span class="block px-2.5 py-1 text-[11px] rounded-lg border border-zinc-800/50 bg-zinc-800/40 text-zinc-400 hover:border-zinc-700 peer-checked:bg-blue-600/50 peer-checked:border-blue-400 peer-checked:text-white transition">{{ label }}</span>
+</label>
+{% endmacro %}
+{% macro meter(pct, color="bg-blue-400") %}
+<div class="relative h-2 w-full rounded-full bg-zinc-950 border border-zinc-800">
+    <div class="absolute inset-y-0 left-0 rounded-full {{ color }}/60" style="width: {{ pct }}%"></div>
+    <div class="absolute -top-1 -bottom-1 w-0.5 rounded bg-zinc-200" style="left: {{ pct }}%"></div>
+</div>
+{% endmacro %}
+{% macro module(title) %}
+<div class="rounded-xl bg-zinc-800/40 border border-zinc-800/50 p-3 flex flex-col gap-3">
+    <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{{ title }}</p>
+    {{ caller() }}
+</div>
+{% endmacro %}
 <div id="audio-settings" class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
-    <p class="text-sm font-medium text-heading mb-1">Audio</p>
-    <p class="text-[10px] text-zinc-500">Saved with the settings. A standard other than Custom sets the target and true peak when you save.</p>
+    <div>
+        <p class="text-sm font-medium text-heading">Audio</p>
+        <p class="text-[10px] text-zinc-500">Saved with the settings. A standard other than Custom sets the target and true peak when you save.</p>
+    </div>
     {% if not s.audio %}
         <p class="text-[10px] text-red-400">ffplayout did not answer, the audio settings are unavailable.</p>
     {% else %}
-    <div class="flex flex-col gap-3">
-        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
-            <input type="checkbox" name="loudness_on" {% if s.loudness_on %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
-            EBU R128 loudness normalization
-        </label>
-        <div class="flex flex-col gap-1">
-            <label for="audio-preset" class="block text-sm font-medium text-heading">Standard</label>
-            <select id="audio-preset"
-                    name="preset"
-                    class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
-                {% for key, preset in s.presets.items() %}
-                    <option value="{{ key }}" {% if key == s.preset %}selected{% endif %}>{{ preset.label }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-            {% for key, label, default, step in s.basic %}
-                {{ stepper(key, label, s.audio[key], step, default) }}
+    <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+        <input type="checkbox" name="loudness_on" {% if s.loudness_on %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+        Loudness normalization
+    </label>
+
+    {% call module('Standard') %}
+        <div class="flex flex-wrap gap-2">
+            {% for key, preset in s.presets.items() %}
+                {{ pill('preset', key, preset.label, key == s.preset) }}
             {% endfor %}
         </div>
+    {% endcall %}
+
+    {% call module('Loudness') %}
+        <div class="flex flex-col gap-2">
+            <div class="flex justify-between text-[10px] text-zinc-500"><span>-40 LUFS</span><span>target {{ s.audio.loudness_target_lufs }} LUFS</span><span>0</span></div>
+            {{ meter(s.marks.target) }}
+            <div class="flex justify-between text-[10px] text-zinc-500"><span>-6 dBTP</span><span>ceiling {{ s.audio.loudness_true_peak_ceiling_dbtp }} dBTP</span><span>0</span></div>
+            {{ meter(s.marks.peak, 'bg-blue-400') }}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            {{ stepper('loudness_target_lufs', 'Target LUFS', s.audio.loudness_target_lufs, '0.1', '-23 LUFS') }}
+            {{ stepper('loudness_true_peak_ceiling_dbtp', 'True peak ceiling (dBTP)', s.audio.loudness_true_peak_ceiling_dbtp, '0.1', '-1 dBTP') }}
+            {{ stepper('loudness_max_gain_db', 'Max leveler gain (dB)', s.audio.loudness_max_gain_db, '0.5', '+8 dB') }}
+            {{ stepper('loudness_max_attenuation_db', 'Max leveler attenuation (dB)', s.audio.loudness_max_attenuation_db, '0.5', '-12 dB') }}
+        </div>
         <details class="text-xs text-zinc-400">
-            <summary class="cursor-pointer text-zinc-300 mb-2">Advanced</summary>
+            <summary class="cursor-pointer hover:text-zinc-200">Advanced</summary>
             <div class="grid grid-cols-2 gap-2 pt-2">
-                {% for key, label, default, step in s.advanced %}
-                    {{ stepper(key, label, s.audio[key], step, default) }}
-                {% endfor %}
+                {{ stepper('loudness_dead_band_lu', 'Dead band (LU)', s.audio.loudness_dead_band_lu, '0.1') }}
+                {{ stepper('loudness_silence_gate_lufs', 'Silence gate (LUFS)', s.audio.loudness_silence_gate_lufs, '1') }}
+                {{ stepper('loudness_gain_up_db_per_second', 'Gain up (dB/s)', s.audio.loudness_gain_up_db_per_second, '0.1') }}
+                {{ stepper('loudness_gain_down_db_per_second', 'Gain down (dB/s)', s.audio.loudness_gain_down_db_per_second, '0.1') }}
+                {{ stepper('loudness_output_max_correction_db', 'Output max correction (dB)', s.audio.loudness_output_max_correction_db, '0.5') }}
+                {{ stepper('loudness_output_gain_up_db_per_second', 'Output gain up (dB/s)', s.audio.loudness_output_gain_up_db_per_second, '0.05') }}
+                {{ stepper('loudness_output_gain_down_db_per_second', 'Output gain down (dB/s)', s.audio.loudness_output_gain_down_db_per_second, '0.05') }}
             </div>
         </details>
-        <label class="flex items-center gap-2 text-[10px] text-zinc-400 cursor-pointer">
-            <input type="checkbox" name="restart_if_running" class="w-3 h-3 rounded bg-zinc-950 border-zinc-800">
-            Restart the playout if a restart is needed
-        </label>
-    </div>
+    {% endcall %}
+
+    {% call module('Compressor') %}
+        <div class="grid grid-cols-[7rem_1fr] gap-3 items-start"
+             hx-get="/settings/audio/curve"
+             hx-trigger="input changed delay:200ms, change"
+             hx-include="[name='compressor_threshold_dbfs'], [name='compressor_ratio'], [name='compressor_knee_db']"
+             hx-target="#compressor-curve"
+             hx-swap="outerHTML">
+            {{ audio_curve_svg(s.curve) }}
+            <div class="flex flex-col gap-2">
+                <div class="flex flex-wrap gap-2">
+                    {% for key, preset in s.comp_presets.items() %}
+                        {{ pill('compressor_preset', key, preset.label, key == s.comp_preset) }}
+                    {% endfor %}
+                    {{ pill('compressor_preset', 'custom', 'Custom', s.comp_preset == 'custom') }}
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    {{ stepper('compressor_ratio', 'Ratio', s.audio.compressor_ratio, '0.1', '3:1') }}
+                    {{ stepper('compressor_threshold_dbfs', 'Threshold (dBFS)', s.audio.compressor_threshold_dbfs, '1', '-26 dBFS') }}
+                    {{ stepper('compressor_knee_db', 'Knee (dB)', s.audio.compressor_knee_db, '0.5', '6 dB') }}
+                    {{ stepper('compressor_attack_ms', 'Attack (ms)', s.audio.compressor_attack_ms, '1', '5 ms') }}
+                </div>
+            </div>
+        </div>
+        <details class="text-xs text-zinc-400">
+            <summary class="cursor-pointer hover:text-zinc-200">Timing</summary>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+                {{ stepper('compressor_release_ms', 'Release (ms)', s.audio.compressor_release_ms, '1', '1200 ms') }}
+                {{ stepper('compressor_strong_release_ms', 'Strong release (ms)', s.audio.compressor_strong_release_ms, '1', '500 ms') }}
+                {{ stepper('compressor_hold_ms', 'Hold (ms)', s.audio.compressor_hold_ms, '1', '100 ms') }}
+            </div>
+        </details>
+    {% endcall %}
+
+    {% call module('Pause and gate') %}
+        <div class="flex flex-col gap-2">
+            <div class="flex justify-between text-[10px] text-zinc-500"><span>-80 dBFS</span><span>pause {{ s.audio.pause_threshold_dbfs }} dBFS</span><span>0</span></div>
+            {{ meter(s.marks.pause, 'bg-blue-400') }}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            {{ stepper('pause_threshold_dbfs', 'Pause threshold (RMS dBFS)', s.audio.pause_threshold_dbfs, '1', '-55 dBFS') }}
+        </div>
+        <details class="text-xs text-zinc-400">
+            <summary class="cursor-pointer hover:text-zinc-200">Timing</summary>
+            <div class="grid grid-cols-2 gap-2 pt-2">
+                {{ stepper('pause_hold_ms', 'Pause hold (ms)', s.audio.pause_hold_ms, '10') }}
+                {{ stepper('pause_return_delay_ms', 'Return delay (ms)', s.audio.pause_return_delay_ms, '10') }}
+            </div>
+        </details>
+    {% endcall %}
+
+    {% call module('Output') %}
+        <div class="flex flex-col gap-2">
+            <div class="flex justify-between text-[10px] text-zinc-500"><span>0</span><span>volume {{ s.audio.volume }}</span><span>1.5</span></div>
+            {{ meter(s.marks.volume, 'bg-blue-400') }}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            {{ stepper('volume', 'Volume', s.audio.volume, '0.01', '1') }}
+        </div>
+    {% endcall %}
+
+    <label class="flex items-center gap-2 text-[10px] text-zinc-400 cursor-pointer">
+        <input type="checkbox" name="restart_if_running" class="w-3 h-3 rounded bg-zinc-950 border-zinc-800">
+        Restart the playout if a restart is needed
+    </label>
     {% endif %}
 </div>

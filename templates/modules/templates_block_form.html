@@ -9,6 +9,17 @@
 {% set intro_sel = block.intro_media if block else '' %}
 {% set outro_sel = block.outro_media if block else '' %}
 <div id="templates-block-form">
+    <style>
+      #templates-block-form .advanced-options-panel {
+        display: none;
+      }
+      #templates-block-form .group:has(input[name="block_engine_mode"][value="advanced"]:checked) .advanced-options-panel
+      {% if template_engine == 'advanced' %},
+      #templates-block-form .group:has(input[name="block_engine_mode"][value=""]:checked) .advanced-options-panel
+      {% endif %} {
+        display: flex;
+      }
+    </style>
     <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">{{ 'Edit block' if block else 'Import program block' }}</p>
     <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
         <form class="flex flex-col gap-3"
@@ -78,71 +89,58 @@
                            class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
                 </div>
             </div>
-            <div class="flex flex-col gap-1.5">
-                <label class="block text-xs font-semibold text-heading relative">Playback mode / sorting</label>
-                <div class="grid grid-cols-3 gap-1 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
-                    <label class="relative flex items-center justify-center py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition text-zinc-400 hover:text-zinc-200 has-[:checked]:bg-zinc-800 has-[:checked]:text-white shadow-sm">
-                        <input type="radio" name="playback_mode" value="shuffle" {% if mode == 'shuffle' %}checked{% endif %} class="sr-only" onfocus="this.blur()">
-                        Shuffle
-                    </label>
-                    <label class="relative flex items-center justify-center py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition text-zinc-400 hover:text-zinc-200 has-[:checked]:bg-zinc-800 has-[:checked]:text-white shadow-sm">
-                        <input type="radio" name="playback_mode" value="recent" {% if mode == 'recent' %}checked{% endif %} class="sr-only" onfocus="this.blur()">
-                        Recent
-                    </label>
-                    <label class="relative flex items-center justify-center py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition text-zinc-400 hover:text-zinc-200 has-[:checked]:bg-zinc-800 has-[:checked]:text-white shadow-sm">
-                        <input type="radio" name="playback_mode" value="strict" {% if mode == 'strict' %}checked{% endif %} class="sr-only" onfocus="this.blur()">
-                        Strict
-                    </label>
+            {% set order_now = 'series' if block and block.options.playback_mode == 'strict' else (block.options.playback_mode if block else 'shuffle') %}
+            {% set keep_policy = block.options.recent_policy if block and block.options.playback_mode != 'strict' else 'exclude_recent' %}
+            {% set block_mode = block.engine_mode if block and block.engine_mode in ['lite', 'advanced'] else '' %}
+            {% set transition_now = block.options.transition_mode if block and block.options.transition_mode in ['hard', 'smooth'] else 'hard' %}
+            <div class="group flex flex-col gap-3">
+                <div class="flex flex-col gap-1.5">
+                    <p class="text-xs font-semibold text-heading">Order</p>
+                    <div class="relative flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                        <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="order" value="shuffle" class="sr-only" {% if order_now == 'shuffle' %}checked{% endif %}>Shuffle</label>
+                        <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="order" value="recent" class="sr-only" {% if order_now == 'recent' %}checked{% endif %}>Recent</label>
+                        <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="order" value="series" class="sr-only" {% if order_now == 'series' %}checked{% endif %}>Series</label>
+                    </div>
+                    <p class="text-[10px] text-zinc-500">{% if order_now == 'series' %}In season and episode order.{% elif order_now == 'recent' %}Most recently added first.{% else %}At random, skipping recent ones.{% endif %}</p>
+                    <input type="hidden" name="recent_policy_keep" value="{{ keep_policy }}">
                 </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div class="flex flex-col gap-1">
-                    <label for="intro-media" class="block text-xs font-semibold text-heading">Intro media</label>
-                    <select id="intro-media"
-                            name="intro_media"
-                            class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
-                        <option value="">None (No intro)</option>
-                        {% for intro in intros %}
-                            <option value="{{ intro }}" {% if intro == intro_sel %}selected{% endif %}>{{ intro }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="flex flex-col gap-1">
-                    <label for="outro-media" class="block text-xs font-semibold text-heading">Outro media</label>
-                    <select id="outro-media"
-                            name="outro_media"
-                            class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
-                        <option value="">None (No outro)</option>
-                        {% for outro in outros %}
-                            <option value="{{ outro }}" {% if outro == outro_sel %}selected{% endif %}>{{ outro }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-            </div>
-            <div class="flex flex-col gap-1.5">
-                <label class="block text-xs font-semibold text-heading relative">Repeat media policy</label>
-                <div class="grid grid-cols-2 gap-1 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
-                    <label class="relative flex items-center justify-center py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition text-zinc-400 hover:text-zinc-200 has-[:checked]:bg-zinc-800 has-[:checked]:text-white shadow-sm">
-                        <input type="radio" name="recent_policy" value="exclude_recent" {% if policy == 'exclude_recent' %}checked{% endif %} class="sr-only" onfocus="this.blur()">
-                        Exclude recently played
+                <div class="advanced-options-panel flex-col">
+                    <p class="block mb-1 text-xs font-semibold text-heading">Advanced</p>
+                    <label class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer">
+                        <input type="checkbox" name="repeat_when_exhausted" {% if block and block.options.repeat_when_exhausted %}checked{% endif %} class="w-3 h-3 rounded bg-zinc-950 border-zinc-800">
+                        Repeat at random when exhausted
                     </label>
-                    <label class="relative flex items-center justify-center py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition text-zinc-400 hover:text-zinc-200 has-[:checked]:bg-zinc-800 has-[:checked]:text-white shadow-sm">
-                        <input type="radio" name="recent_policy" value="accept_repeat" {% if policy == 'accept_repeat' %}checked{% endif %} class="sr-only" onfocus="this.blur()">
-                        Accept repeat
+                    <label class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer">
+                        <input type="checkbox" name="continue_series" {% if block and block.options.continue_series %}checked{% endif %} class="w-3 h-3 rounded bg-zinc-950 border-zinc-800">
+                        Series: resume after last aired
                     </label>
+                    <div class="flex items-center gap-2 text-[11px] text-zinc-300">
+                        <span>Do not repeat for</span>
+                        <div class="flex items-center w-28 bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                            <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button>
+                            <input name="anti_repeat_days" type="number" min="0" step="1" value="{{ block.options.anti_repeat_days if block and block.options.anti_repeat_days else 0 }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                            <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button>
+                        </div>
+                        <span>days</span>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <p class="text-xs font-semibold text-heading">Engine</p>
+                    <div class="relative flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                        <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="block_engine_mode" value="" class="sr-only" {% if block_mode == '' %}checked{% endif %}>Inherit</label>
+                        <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="block_engine_mode" value="lite" class="sr-only" {% if block_mode == 'lite' %}checked{% endif %}>Lite</label>
+                        <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white {% if template_engine == 'lite' %}opacity-40 cursor-not-allowed{% endif %}"><input type="radio" name="block_engine_mode" value="advanced" class="sr-only" {% if block_mode == 'advanced' %}checked{% endif %} {% if template_engine == 'lite' %}disabled{% endif %}>Advanced</label>
+                    </div>
+                    {% if template_engine == 'lite' %}
+                    <p class="text-[10px] text-amber-400">The template is Lite: this block stays Lite.</p>
+                    {% endif %}
                 </div>
             </div>
             <div class="flex flex-col gap-1.5">
-                <label class="block text-xs font-semibold text-heading relative">Transition mode</label>
-                <div class="grid grid-cols-2 gap-1 p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
-                    <label class="relative flex items-center justify-center py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition text-zinc-400 hover:text-zinc-200 has-[:checked]:bg-zinc-800 has-[:checked]:text-white shadow-sm">
-                        <input type="radio" name="transition_mode" value="hard" {% if transition == 'hard' %}checked{% endif %} class="sr-only" onfocus="this.blur()">
-                        Hard cut
-                    </label>
-                    <label class="relative flex items-center justify-center py-1.5 text-[11px] font-medium rounded-lg cursor-pointer transition text-zinc-400 hover:text-zinc-200 has-[:checked]:bg-zinc-800 has-[:checked]:text-white shadow-sm">
-                        <input type="radio" name="transition_mode" value="smooth" {% if transition == 'smooth' %}checked{% endif %} class="sr-only" onfocus="this.blur()">
-                        Smooth cut
-                    </label>
+                <p class="text-xs font-semibold text-heading">Cut to end on time</p>
+                <div class="relative flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                    <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="transition_mode" value="hard" class="sr-only" {% if transition_now == 'hard' %}checked{% endif %}>Yes</label>
+                    <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="transition_mode" value="smooth" class="sr-only" {% if transition_now == 'smooth' %}checked{% endif %}>No</label>
                 </div>
             </div>
             <div>

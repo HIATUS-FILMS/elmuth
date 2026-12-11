@@ -157,6 +157,11 @@ def template_save_data(form_data, template_key):
         templates[template_key]["preferred_days"] = form_data.getlist("days")
         templates[template_key]["valid_from"] = form_data.get("first") or "N/A"
         templates[template_key]["valid_until"] = form_data.get("last") or "N/A"
+        template_mode = form_data.get("engine_mode", "")
+        if template_mode in ("lite", "advanced"):
+            templates[template_key]["engine_mode"] = template_mode
+        else:
+            templates[template_key].pop("engine_mode", None)  # inherits the global mode
 
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(templates, f, indent=4, ensure_ascii=False)
@@ -176,6 +181,50 @@ def template_delete(template_key):
     return templates
 
 
+ENGINE_MODES = ("lite", "advanced")
+
+
+def order_options(form_data, loop=False):  # the "Ordre" choice of the form, turned into the engine options
+    order = form_data.get("order", "")
+    if order in ("shuffle", "recent", "series"):
+        playback_mode = "strict" if order == "series" else order
+        if order == "series":
+            recent_policy = "accept_repeat"  # a series never skips its episodes
+        else:
+            recent_policy = form_data.get("recent_policy_keep", "exclude_recent")
+            if recent_policy not in ("exclude_recent", "accept_repeat"):
+                recent_policy = "exclude_recent"
+    else:  # older forms and imports still send the two original fields
+        playback_mode = form_data.get("playback_mode", "shuffle")
+        recent_policy = form_data.get("recent_policy", "exclude_recent")
+    options = {
+        "playback_mode": playback_mode,
+        "recent_policy": recent_policy,
+        "transition_mode": form_data.get("transition_mode", "hard"),
+        "loop": loop,
+    }
+    if form_data.get("repeat_when_exhausted") == "on":
+        options["repeat_when_exhausted"] = True
+    if order == "series" and form_data.get("continue_series") == "on":
+        options["continue_series"] = True
+    try:
+        anti_repeat = int(form_data.get("anti_repeat_days", "0") or 0)
+    except ValueError:
+        anti_repeat = 0
+    if anti_repeat > 0:
+        options["anti_repeat_days"] = anti_repeat
+    return options
+
+
+def global_engine_mode():  # the Engine mode saved in Settings, lite when nothing is saved
+    try:
+        with open("settings/config.json", "r", encoding="utf-8") as config_file:
+            mode = json.load(config_file).get("engine", {}).get("engine_mode", "lite")
+    except (OSError, ValueError):
+        return "lite"
+    return mode if mode in ENGINE_MODES else "lite"
+
+
 def build_block(form_data, loop=False):  # a block from the form, loop is kept when the block is edited
     criteria_type = form_data.get("criteria_type", "family")
     criteria_value = form_data.get("criteria_value", "N/A")
@@ -183,7 +232,7 @@ def build_block(form_data, loop=False):  # a block from the form, loop is kept w
     family = criteria_value if criteria_type == "family" else "N/A"
     b_type = criteria_value if criteria_type == "type" else "N/A"
 
-    return {
+    block = {
         "description": form_data.get("block-description", ""),
         "family": family,
         "type": b_type,
@@ -192,13 +241,12 @@ def build_block(form_data, loop=False):  # a block from the form, loop is kept w
         "color": form_data.get("color", "bg-rose-500"),
         "intro_media": form_data.get("intro_media", ""),
         "outro_media": form_data.get("outro_media", ""),
-        "options": {
-            "playback_mode": form_data.get("playback_mode", "shuffle"),
-            "recent_policy": form_data.get("recent_policy", "exclude_recent"),
-            "transition_mode": form_data.get("transition_mode", "hard"),
-            "loop": loop,
-        },
+        "options": order_options(form_data, loop),
     }
+    block_mode = form_data.get("block_engine_mode", "")
+    if block_mode in ENGINE_MODES:
+        block["engine_mode"] = block_mode  # absent means inherited from the template
+    return block
 
 
 def template_add_block(template_key, form_data):

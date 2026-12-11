@@ -159,6 +159,14 @@
                     <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
                         <p class="text-sm font-medium text-heading mb-1">Engine</p>
                         <p class="text-[10px] text-zinc-500">Playlist generation. Gaps are the filler time between two programs, in seconds.</p>
+                        <div class="flex flex-col gap-1">
+                            <p class="text-xs font-medium text-heading">Engine mode</p>
+                            <div class="relative flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                                <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="engine_mode" value="lite" class="sr-only" {% if not settings or settings.engine_mode != 'advanced' %}checked{% endif %}>Lite</label>
+                                <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="engine_mode" value="advanced" class="sr-only" {% if settings and settings.engine_mode == 'advanced' %}checked{% endif %}>Advanced</label>
+                            </div>
+                            <p class="text-[10px] text-zinc-500">Lite keeps the current engine. Advanced enables the new options for each template or block.</p>
+                        </div>
                         <div class="flex gap-2">
                             <div class="flex flex-col gap-1 w-1/2">
                                 <label for="engine-filler-type"
@@ -171,7 +179,7 @@
                             </div>
                             <div class="flex flex-col gap-1 w-1/2">
                                 <label for="engine-jingle-type"
-                                       class="block text-sm font-medium text-heading">Jingle type</label>
+                                       class="block text-sm font-medium text-heading">Jingle / bumper type</label>
                                 <input id="engine-jingle-type"
                                        name="engine_jingle_type"
                                        value="{{ settings.engine_jingle_type if settings else '' }}"
@@ -291,6 +299,10 @@
                         </div>
                     </div>
                     {% include "modules/settings_audio.html" %}
+                    {% include "modules/settings_graphics.html" %}
+                    {% include "modules/settings_processing.html" %}
+                    {% include "modules/settings_ingest.html" %}
+                    {% include "modules/settings_outputs.html" %}
                     <button type="submit"
                             class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
                         <span>Save</span>

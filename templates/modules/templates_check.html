@@ -1,0 +1,14 @@
+<div id="template-check" class="rounded-xl bg-zinc-800/40 border border-zinc-800/50 p-3 flex flex-col gap-2">
+    <p class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Check {{ check_date }}</p>
+    <p class="text-xs text-zinc-300">{{ result['items'] | length }} items, {{ total_seconds // 3600 }}h{{ '%02d' % ((total_seconds % 3600) // 60) }} planned. Nothing was sent to ffplayout.</p>
+    {% if result['warnings'] %}
+        {% for warning in result['warnings'] %}
+            <p class="text-[10px] text-amber-400">{{ warning }}</p>
+        {% endfor %}
+    {% else %}
+        <p class="text-[10px] text-emerald-400">No warning.</p>
+    {% endif %}
+    {% for line in result['report'] %}
+        <p class="text-[10px] text-zinc-500">{{ line if line is string else (line.get('text', line)) }}</p>
+    {% endfor %}
+</div>

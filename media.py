@@ -63,6 +63,8 @@ def migrate_db():
         connect.execute("ALTER TABLE media ADD COLUMN height INTEGER DEFAULT 0")
     if "composition_id" not in cols:
         connect.execute("ALTER TABLE media ADD COLUMN composition_id TEXT")
+    if "episode" not in cols:
+        connect.execute("ALTER TABLE media ADD COLUMN episode TEXT")
     if "ad" not in cols:
         connect.execute("ALTER TABLE media ADD COLUMN ad INTEGER DEFAULT 0")
     connect.commit()

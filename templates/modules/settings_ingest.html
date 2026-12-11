@@ -1,0 +1,59 @@
+{% macro row(prefix, listener) %}
+<details class="group rounded-xl border {{ 'bg-blue-600/50 border-blue-400' if listener.enabled else 'bg-zinc-800/40 border-zinc-800/50' }} hover:border-zinc-700 transition">
+    <summary class="flex items-center gap-3 p-2.5 cursor-pointer list-none">
+        <span class="text-xs text-zinc-300 font-medium">{{ listener.name or ('New listener' if listener.id is none else 'Listener ' ~ listener.id) }}</span>
+        <span class="text-[10px] uppercase text-zinc-500">{{ listener.backend }}</span>
+        <span class="text-[10px] text-zinc-500 truncate">{{ listener.identifier }}</span>
+        <span class="ml-auto text-[10px] text-zinc-500 group-open:hidden">Edit</span>
+    </summary>
+    <div class="flex flex-col gap-3 p-2.5 pt-0 border-t border-zinc-800/80">
+        <div class="flex items-center gap-4 pt-2.5">
+            <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer"><input type="checkbox" name="{{ prefix }}enabled" {% if listener.enabled %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">Enabled</label>
+            <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer"><input type="checkbox" name="{{ prefix }}auto_takeover" {% if listener.auto_takeover %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">Put on air automatically</label>
+            {% if listener.id is not none %}
+            <label class="ml-auto relative flex items-center justify-center w-7 h-7 rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 cursor-pointer has-[:checked]:bg-red-800 shrink-0" title="Remove listener"><input type="checkbox" name="{{ prefix }}remove" class="sr-only"><svg class="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></label>
+            {% endif %}
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+            <div><label class="block mb-1 text-xs font-medium text-heading">Name</label><input name="{{ prefix }}name" type="text" value="{{ listener.name }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"></div>
+            <div><label class="block mb-1 text-xs font-medium text-heading">Protocol</label>
+                <select name="{{ prefix }}backend" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                    {% for backend in ['rtmp', 'srt', 'ndi', 'decklink'] %}<option value="{{ backend }}" {% if backend == listener.backend %}selected{% endif %}>{{ backend | upper }}</option>{% endfor %}
+                </select></div>
+            <div class="col-span-2"><label class="block mb-1 text-xs font-medium text-heading">Address (rtmp://… or srt://…), NDI source or DeckLink id</label><input name="{{ prefix }}identifier" type="text" value="{{ listener.identifier }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"></div>
+            <div><label class="block mb-1 text-xs font-medium text-heading">Priority (0–100)</label><input name="{{ prefix }}priority" type="number" min="0" max="100" step="1" value="{{ listener.priority }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"></div>
+            <div><label class="block mb-1 text-xs font-medium text-heading">Idle timeout (seconds)</label><input name="{{ prefix }}idle_seconds" type="number" min="1" step="1" value="{{ listener.idle_seconds }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"></div>
+        </div>
+        <details class="text-xs text-zinc-400">
+            <summary class="cursor-pointer hover:text-zinc-200">Advanced</summary>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <div><label class="block mb-1 text-xs font-medium text-heading">Protocol options (key=value)</label><textarea name="{{ prefix }}options" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner resize-none h-16">{{ listener.options }}</textarea></div>
+                <div><label class="block mb-1 text-xs font-medium text-heading">Demuxer options (key=value)</label><textarea name="{{ prefix }}demuxer_options" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner resize-none h-16">{{ listener.demuxer_options }}</textarea></div>
+            </div>
+        </details>
+    </div>
+</details>
+{% endmacro %}
+{% if new_prefix is defined %}
+{{ row(new_prefix, {'id': none, 'enabled': false, 'name': '', 'backend': 'rtmp', 'identifier': '', 'priority': 100, 'idle_seconds': 2, 'auto_takeover': true, 'options': '', 'demuxer_options': ''}) }}
+{% else %}
+{% set listeners = ingest_state() %}
+<div id="ingest-settings" class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+    <div class="flex items-center justify-between">
+        <p class="text-sm font-medium text-heading mb-1">Ingest</p>
+        {% if listeners is not none and listeners|length < 8 %}
+        <button type="button" hx-get="/settings/ingest/row" hx-target="#ingest-new" hx-swap="beforeend" title="Add listener" class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white flex items-center justify-center transition cursor-pointer"><svg class="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg></button>
+        {% endif %}
+    </div>
+    <p class="text-[10px] text-zinc-500">Live inputs that can take over the playlist. A change to an address, protocol or options reopens that listener.</p>
+    {% if listeners is none %}
+        <p class="text-[10px] text-red-400">ffplayout did not answer, the ingest listeners are unavailable.</p>
+    {% else %}
+        {% for listener in listeners %}
+            {{ row('ing_' ~ listener.id ~ '_', listener) }}
+        {% endfor %}
+        <div id="ingest-new" class="flex flex-col gap-3"></div>
+        <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer pt-1"><input type="checkbox" name="ing_confirm" class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">Confirm changes that reopen or remove an enabled listener</label>
+    {% endif %}
+</div>
+{% endif %}

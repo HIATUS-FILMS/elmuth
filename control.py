@@ -27,7 +27,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from bcolors import console_log
 from config import config_soft
 from databases import db_connect
-from engine import generate_playlist, load_medias
+from engine import generate_playlist, load_medias, resolve_engine_mode
 from audio_settings import audio_register
 from ffplayout import (
     ffheaders,
@@ -54,6 +54,7 @@ from planifier import (
 from settings import settings_register
 from toast import with_toast
 from templates import (
+    global_engine_mode,
     get_media_list_by_family,
     record_template_generation,
     template_add_block,
@@ -183,6 +184,8 @@ def templates_context(template_key):  # everything the editor and the inspector 
     return {
         "data": data,
         "current_key": template_key,
+        "global_engine": global_engine_mode(),
+        "template_engine": resolve_engine_mode(global_engine_mode(), data)[0],
         "last_end": last_end,
         "next_time": next_time,
         "is_full": is_full,
@@ -451,17 +454,30 @@ def webserver():
             if not playlist_data or "program" not in playlist_data:
                 return jsonify({"remaining": "00:00:00:000"})
 
-            programs = playlist_data.get("program", [])
+            items = playlist_data.get("program", [])
+            if not items:
+                return jsonify({"remaining": "00:00:00:000"})
 
-            total_duration_sec = sum(
-                float(item.get("duration", 0)) for item in programs
-            )
+            current_index = None
+            if current_media:
+                current_index = find_current_index(
+                    items, current_media, get_planned_starts(items)
+                )
 
-            elapsed_sec = 0
-            if current_media and "elapsed" in current_media:
-                elapsed_sec = float(current_media["elapsed"])
-
-            remaining_sec = max(0, total_duration_sec - elapsed_sec)
+            if current_index is None:
+                remaining_sec = sum(max(0.0, float(get_item_length(item))) for item in items)
+            else:
+                current_item = items[current_index]
+                current_len = max(0.0, float(get_item_length(current_item)))
+                elapsed_sec = 0.0
+                if current_media and current_media.get("elapsed") is not None:
+                    elapsed_sec = max(0.0, float(current_media["elapsed"]))
+                current_rem = max(0.0, current_len - elapsed_sec)
+                upcoming_rem = sum(
+                    max(0.0, float(get_item_length(item)))
+                    for item in items[current_index + 1 :]
+                )
+                remaining_sec = current_rem + upcoming_rem
 
             total_milliseconds = int(round(remaining_sec * 1000))
             hours = total_milliseconds // 3600000
@@ -1069,6 +1085,23 @@ def webserver():
                 f'<option value="{escape(item)}">{escape(item)}</option>'
                 for item in items
             ]
+        )
+
+    @app.route("/templates/check", methods=["GET"])
+    @flask_login.login_required
+    def templates_check():  # dry run of one day : generates without sending anything to ffplayout
+        template_key = request.args.get("name")
+        check_date = request.args.get("check_date") or datetime.date.today().strftime("%Y-%m-%d")
+        template = templates_soft().get(template_key)
+        if not template:
+            return "", 404
+        result = generate_playlist(template, check_date, load_medias(), readconfig().get("engine", {}))
+        total_seconds = sum(float(item.get("out", 0)) - float(item.get("in", 0)) for item in result.get("items", []))
+        return render_template(
+            "modules/templates_check.html",
+            result=result,
+            check_date=check_date,
+            total_seconds=int(total_seconds),
         )
 
     @app.route("/templates/generate", methods=["POST"])

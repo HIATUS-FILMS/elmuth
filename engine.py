@@ -44,7 +44,24 @@ default_config = {
     "min_tail": 1.0,  # avoids ending a gap with a tiny truncated filler
     "tries": 60,  # random orders tested in shuffle mode
     "storage_root": "/var/lib/ffplayout/tv-media",
+    "engine_mode": "lite",  # lite keeps the current behaviour, advanced enables the new options
 }
+
+ENGINE_MODES = ("lite", "advanced")
+
+
+def resolve_engine_mode(global_mode, template, block=None):  # (mode, where it comes from, warning or None)
+    global_effective = global_mode if global_mode in ENGINE_MODES else "lite"
+    template_mode = template.get("engine_mode") if template else None
+    template_effective = template_mode if template_mode in ENGINE_MODES else global_effective
+    template_source = "template" if template_mode in ENGINE_MODES else "global"
+
+    block_mode = block.get("engine_mode") if block else None
+    if block_mode not in ENGINE_MODES:
+        return template_effective, template_source, None
+    if block_mode == "advanced" and template_effective == "lite":
+        return "lite", "template", "advanced block in a lite template is ignored"
+    return block_mode, "block", None
 
 # defining the generation options (the checkboxes of "Generate from template")
 
@@ -154,6 +171,7 @@ def load_medias(
                         "fam": row["fam"] or "",
                         "ad": bool(row["ad"]) if "ad" in table_columns else False,
                         "season": row["season"] or "",
+                        "episode": (row["episode"] or "") if "episode" in table_columns else "",
                         "lastaired": (
                             row["lastaired"] if "lastaired" in table_columns else ""
                         )
@@ -394,16 +412,21 @@ def block_criteria(
 def order_candidates(
     state, candidate_programs, playback_mode
 ):  # returns the orders to test for the block
-    if playback_mode == "strict":  # season, then name
-        return [
-            sorted(
-                candidate_programs,
-                key=lambda program: (
-                    natural_sort_key(program["season"]),
-                    natural_sort_key(program["filename"]),
-                ),
-            )
-        ]
+    if playback_mode == "strict":  # season, then episode, then name
+        ordered = sorted(
+            candidate_programs,
+            key=lambda program: (
+                natural_sort_key(program["season"]),
+                natural_sort_key(program.get("episode", "")),
+                natural_sort_key(program["filename"]),
+            ),
+        )
+        if state.get("continue_series"):  # advanced : starts after the episode aired last
+            aired = [index for index, program in enumerate(ordered) if program.get("lastaired")]
+            if aired:
+                last_index = max(aired, key=lambda index: (ordered[index]["lastaired"], index))
+                ordered = ordered[last_index + 1:] + ordered[: last_index + 1]
+        return [ordered]
     if playback_mode == "recent":  # last added first
         return [sorted(candidate_programs, key=lambda program: -program["id"])]
 
@@ -602,6 +625,33 @@ def run_block(state, block):  # generates one block of the template
         ]
         recent_count = len(candidate_programs) - len(not_recent_programs)
         candidate_programs = not_recent_programs
+        if (
+            not candidate_programs
+            and programs_found
+            and state.get("advanced_block")
+            and block_options.get("repeat_when_exhausted")
+        ):  # advanced : everything aired recently, a random episode repeats (W9 style) instead of fillers
+            candidate_programs = [
+                program
+                for program in state["programs"]
+                if program[criteria_column].lower() == criteria_value.lower()
+            ]
+            engine_warn(state, block_label, "all programs aired recently, one repeated at random")
+    anti_repeat_days = int(block_options.get("anti_repeat_days", 0) or 0) if state.get("advanced_block") else 0
+    if anti_repeat_days > 0:  # advanced : excludes what aired during the last N days, whatever the policy
+        before_anti_repeat = len(candidate_programs)
+        candidate_programs = [
+            program
+            for program in candidate_programs
+            if not is_recent(program, state["selected_day"], anti_repeat_days)
+        ]
+        excluded = before_anti_repeat - len(candidate_programs)
+        if excluded:
+            engine_warn(
+                state,
+                block_label,
+                f"{excluded} programs excluded, aired during the last {anti_repeat_days} days",
+            )
     if programs_found and (aired_today or recent_count):
         engine_warn(
             state,
@@ -629,6 +679,7 @@ def run_block(state, block):  # generates one block of the template
     available_ms = block_window - reserved_ms
 
     # the best plan among all the tested orders
+    state["continue_series"] = bool(state.get("advanced_block")) and bool(block_options.get("continue_series"))
     best_plan = None
     for ordered_programs in order_candidates(state, candidate_programs, playback_mode):
         plan = fit_programs(
@@ -661,11 +712,17 @@ def run_block(state, block):  # generates one block of the template
         gap_remainder = best_plan["gap_total"] - gap_each * len(
             programs_chosen
         )  # the last gap takes the remaining milliseconds
+        use_bumper = bool(state.get("advanced_block")) and bool(block_options.get("bumper")) and bool(state.get("jingles"))
         for program_index, program_chosen in enumerate(programs_chosen):
             add_playlist_item(state, program_chosen["media"], program_chosen["out_ms"])
             state["used_filenames"].add(program_chosen["media"]["filename"])
             if program_index == len(programs_chosen) - 1:
                 fill_gap(state, gap_each + gap_remainder, block_label)
+            elif use_bumper and gap_each > state["jingles"][0]["duration_ms"]:
+                # the bumper takes its time from the gap, so the block length does not change
+                bumper = state["random_generator"].choice(state["jingles"])
+                fill_gap(state, gap_each - bumper["duration_ms"], block_label)
+                add_playlist_item(state, bumper, bumper["duration_ms"])
             else:
                 fill_gap(state, gap_each, block_label)
 
@@ -828,6 +885,10 @@ def generate_playlist(
     if not template_blocks:
         engine_warn(state, None, "the template has no block")
     for block in sorted(template_blocks, key=lambda block: block.get("time_start", "")):
+        mode, _, mode_warning = resolve_engine_mode(engine_config.get("engine_mode"), template, block)
+        state["advanced_block"] = mode == "advanced"
+        if mode_warning:
+            engine_warn(state, block.get("time_start", ""), mode_warning)
         run_block(state, block)
 
     if state["items"] and state["clock"] < DAY_MS:

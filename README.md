@@ -72,8 +72,8 @@ elmuth uses the following third party libraries :
 ## Roadmap (For v26.1)
 
 ### Improvements
-- [ ] Fine tuning playlist generator
-- [ ] Complete the settings page
+- [x] Fine tuning playlist generator **(Work in progress)**
+- [x] Complete the settings page
 - [x] MAM search accept custom name
 - [x] Queue anchor on current media
 
