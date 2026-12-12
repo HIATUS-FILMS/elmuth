@@ -35,6 +35,9 @@ default_config = {
 }
 
 
+CONFIG_LOADED_LOGGED = []  # filled once the "successfully loaded" message has been shown
+
+
 def config_soft():  # function to verify if config.json exists, and generates it if not
 
     os.makedirs("settings", exist_ok=True)  # verify if the settings folder exists
@@ -92,12 +95,13 @@ def config_soft():  # function to verify if config.json exists, and generates it
     with open(file_path, "r", encoding="utf-8") as config_load:
         config_loaded = json.load(config_load)
 
-    print(
-        bcolors.OKGREEN
-        + datetime.datetime.now().strftime("%H:%M:%S")
-        + " [INFO] The configuration was successfully loaded"
-        + bcolors.ENDC
-    )
-    print(" ")
+    if not CONFIG_LOADED_LOGGED:  # shown once per start, not at every read of the configuration
+        print(
+            bcolors.OKGREEN
+            + datetime.datetime.now().strftime("%H:%M:%S")
+            + " [INFO] The configuration was successfully loaded"
+            + bcolors.ENDC
+        )
+        CONFIG_LOADED_LOGGED.append(True)
 
     return config_loaded

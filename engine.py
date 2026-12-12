@@ -441,7 +441,7 @@ def order_candidates(
 
 
 def fit_programs(
-    state, ordered_programs, available_ms, strict_order, hard_cut, allow_repeat=False
+    state, ordered_programs, available_ms, strict_order, hard_cut, allow_repeat=False, overrun_ms=0
 ):  # chooses the programs of a block for one order
     settings = state["settings"]
     programs_chosen = []
@@ -456,6 +456,7 @@ def fit_programs(
                 programs_chosen
                 and programs_chosen[-1]["media"]["filename"] == program["filename"]
                 and len(ordered_programs) > 1
+                and not overrun_ms  # advanced fill mode : the same program may follow itself
             ):
                 programs_left.append(program)
                 continue
@@ -476,8 +477,17 @@ def fit_programs(
         if not allow_repeat or not added_in_pass:
             break
 
+    overrun_media = None
+    if overrun_ms > 0 and programs_left:  # advanced : the last program may end a little after the block
+        remaining_ms = available_ms - chosen_total
+        next_program = programs_left[0]
+        if 0 < remaining_ms < next_program["duration_ms"] and next_program["duration_ms"] - remaining_ms <= overrun_ms:
+            overrun_media = next_program
+            programs_chosen.append({"media": next_program, "out_ms": next_program["duration_ms"]})
+            chosen_total += next_program["duration_ms"]
+
     cut_media = None
-    if hard_cut and programs_left:
+    if hard_cut and programs_left and not overrun_media:
         gap_slots = len(programs_chosen) + 1
         cut_length = available_ms - chosen_total - gap_slots * settings["gap_target"]
         current_gap = (available_ms - chosen_total) / max(len(programs_chosen), 1)
@@ -577,6 +587,11 @@ def run_block(state, block):  # generates one block of the template
         block_options.get("recent_policy", "exclude_recent") == "exclude_recent"
     )
     allow_repeat = not exclude_recent
+    # advanced : repeat_when_exhausted fills the block with repeats instead of jingles, and the last program may overrun
+    fill_with_repeats = bool(state.get("advanced_block")) and bool(block_options.get("repeat_when_exhausted"))
+    if fill_with_repeats:
+        allow_repeat = True
+    overrun_ms = int(block_options.get("overrun_seconds", 300)) * 1000 if fill_with_repeats else 0
 
     # candidates of the block
     candidate_programs = [
@@ -689,6 +704,7 @@ def run_block(state, block):  # generates one block of the template
             playback_mode == "strict",
             hard_cut,
             allow_repeat,
+            overrun_ms,
         )
         if best_plan is None or plan["score"] < best_plan["score"]:
             best_plan = plan

@@ -1,6 +1,7 @@
 import datetime
 import io
 import json
+import logging
 import os
 import sqlite3
 import tempfile
@@ -25,6 +26,7 @@ from markupsafe import escape
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from bcolors import console_log
+from logs import cleanup_logs, log_settings, start_session
 from config import config_soft
 from databases import db_connect
 from engine import generate_playlist, load_medias, resolve_engine_mode
@@ -232,6 +234,13 @@ def templates_block_form(template_key, block_index=None):  # the block form, emp
 
 
 def webserver():
+
+    session_log = start_session()
+    cleanup_enabled, retention_days = log_settings()
+    if cleanup_enabled:
+        removed = cleanup_logs(retention_days)
+        console_log("INFO", f"Log cleanup : {removed} log files older than {retention_days} days removed")
+    console_log("INFO", f"Logs of this session : logs/{session_log}")
 
     if setup_status():
         init_db()
@@ -1090,11 +1099,13 @@ def webserver():
     @app.route("/templates/check", methods=["GET"])
     @flask_login.login_required
     def templates_check():  # dry run of one day : generates without sending anything to ffplayout
-        template_key = request.args.get("name")
+        template_key = request.args.get("selected_template") or request.args.get("name")
         check_date = request.args.get("check_date") or datetime.date.today().strftime("%Y-%m-%d")
-        template = templates_soft().get(template_key)
+        template = templates_soft().get(template_key) if template_key else None
         if not template:
-            return "", 404
+            return make_response(
+                '<div id="template-check" class="text-[10px] text-amber-400">Select a template in the list first.</div>'
+            )
         result = generate_playlist(template, check_date, load_medias(), readconfig().get("engine", {}))
         total_seconds = sum(float(item.get("out", 0)) - float(item.get("in", 0)) for item in result.get("items", []))
         return render_template(
@@ -1155,7 +1166,12 @@ def webserver():
                 console_log(
                     "ERROR", f"Failed to push playlist to ffplayout: {push.text}"
                 )
-                return "", 204
+                size_kb = len(json.dumps(payload).encode("utf-8")) // 1024
+                return with_toast(
+                    "",
+                    f"Playlist of {target_date} not sent: {len(playlist_items)} items, "
+                    f"{size_kb} KB, ffplayout refused ({push.status_code}). See the console.",
+                ), 204
         except Exception as e:
             console_log("ERROR", f"Playout communication error: {e}")
             return "", 204
@@ -1170,6 +1186,8 @@ def webserver():
     debug = str(server_config.get("debug", "false")).lower() == "true"
 
     console_log("INFO", f"The webserver was successfully loaded (debug={debug})")
+    if not debug:  # no access line per request, only errors from the development server
+        logging.getLogger("werkzeug").setLevel(logging.ERROR)
     app.run(debug=debug, port=int(server_config.get("port", 5000)))
 
 

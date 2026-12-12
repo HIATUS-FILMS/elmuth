@@ -298,6 +298,18 @@
                             </div>
                         </div>
                     </div>
+                    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+                        <p class="text-sm font-medium text-heading mb-1">Logs</p>
+                        <p class="text-[10px] text-zinc-500">One file per start in logs/ (DDMMYYYY_HHMM.log), and latest.log is the last one.</p>
+                        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+                            <input type="checkbox" name="logs_cleanup" {% if settings and settings.logs_cleanup %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+                            Delete old logs automatically
+                        </label>
+                        <div class="flex flex-col gap-1">
+                            <label class="block text-xs font-medium text-heading">Keep logs for (days)</label>
+                            <input name="logs_retention_days" type="number" min="1" step="1" value="{{ settings.logs_retention_days if settings else 30 }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                        </div>
+                    </div>
                     {% include "modules/settings_audio.html" %}
                     {% include "modules/settings_graphics.html" %}
                     {% include "modules/settings_processing.html" %}

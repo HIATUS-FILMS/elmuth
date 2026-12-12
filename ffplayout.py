@@ -106,7 +106,6 @@ def getinfo_current_media():
 
     url = readaddress() + "/api/control/" + readid() + "/media/current"
     getinfo = requests.get(url, headers=headers)
-    print(getinfo.status_code)
     if getinfo.status_code == 200:
         return getinfo.json()
 
@@ -118,7 +117,6 @@ def getinfo_current_playlist():
     today = datetime.date.today().strftime("%Y-%m-%d")
     url = readaddress() + "/api/playlist/" + readid() + "?date=" + today
     getinfo = requests.get(url, headers=headers)
-    print(getinfo.status_code)
     if getinfo.status_code == 200:
         return getinfo.json()
 
@@ -129,7 +127,6 @@ def sendinfo_overlay():
 
     url = readaddress() + "/api/control/" + readid() + "/text"
     sendinfo = requests.post(url, headers=headers)
-    print(sendinfo.status_code)
     if sendinfo.status_code == 200:
         return sendinfo.json()
 
@@ -141,7 +138,6 @@ def sendinfo_prev():
     url = readaddress() + "/api/control/" + readid() + "/playout"
     data = {"control": "back"}
     sendinfo = requests.post(url, headers=headers, json=data)
-    print(sendinfo.status_code)
     if sendinfo.status_code == 200:
         return sendinfo.json()
 
@@ -153,7 +149,6 @@ def sendinfo_play():
     url = readaddress() + "/api/control/" + readid() + "/process"
     data = {"command": "start"}
     sendinfo = requests.post(url, headers=headers, json=data)
-    print(sendinfo.status_code)
     if sendinfo.status_code == 200:
         return sendinfo.json()
 
@@ -165,7 +160,6 @@ def sendinfo_stop():
     url = readaddress() + "/api/control/" + readid() + "/process"
     data = {"command": "stop"}
     sendinfo = requests.post(url, headers=headers, json=data)
-    print(sendinfo.status_code)
     if sendinfo.status_code == 200:
         return sendinfo.json()
 
@@ -177,6 +171,5 @@ def sendinfo_next():
     url = readaddress() + "/api/control/" + readid() + "/playout"
     data = {"control": "next"}
     sendinfo = requests.post(url, headers=headers, json=data)
-    print(sendinfo.status_code)
     if sendinfo.status_code == 200:
         return sendinfo.json()

@@ -43,6 +43,9 @@ def migrate_template_dates(templates):  # "first aired / last aired" became "val
     return changed
 
 
+TEMPLATES_LOADED_LOGGED = []  # filled once the "successfully loaded" message has been shown
+
+
 def templates_soft():  # function to verify if templates.json exists, and generates it if not
 
     os.makedirs("programs", exist_ok=True)  # verify if the programs folder exists
@@ -104,14 +107,14 @@ def templates_soft():  # function to verify if templates.json exists, and genera
     if migrate_template_dates(templates_loaded):
         save_templates(templates_loaded)
 
-    print(
-        bcolors.OKGREEN
-        + datetime.datetime.now().strftime("%H:%M:%S")
-        + " [INFO] The templates was successfully loaded"
-        + bcolors.ENDC
-    )
-    print(" ")
-    print(templates_loaded)
+    if not TEMPLATES_LOADED_LOGGED:  # shown once per start, not at every read of the templates
+        print(
+            bcolors.OKGREEN
+            + datetime.datetime.now().strftime("%H:%M:%S")
+            + " [INFO] The templates was successfully loaded"
+            + bcolors.ENDC
+        )
+        TEMPLATES_LOADED_LOGGED.append(True)
 
     return templates_loaded
 

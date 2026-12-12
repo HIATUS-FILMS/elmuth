@@ -61,6 +61,7 @@ def config_load():  # loads config.json with every default value, even the ones 
         **engine.default_config,
         **default_config.get("engine", {}),
     }
+    config_defaults["logs"] = {"cleanup": False, "retention_days": 30}
     return merge_defaults(config_defaults, config_loaded)
 
 
@@ -185,6 +186,14 @@ def settings_validate(form):  # checks the form, returns the errors and the clea
     ):
         errors.append("Longest gap can't be shorter than the wanted gap")
     cleaned["engine"] = engine_values
+    try:
+        logs_days = int(form.get("logs_retention_days", "30") or 30)
+    except ValueError:
+        logs_days = 0
+    if logs_days < 1:
+        errors.append("Logs : keep the logs for at least 1 day")
+        logs_days = 30
+    cleaned["logs"] = {"cleanup": form.get("logs_cleanup") == "on", "retention_days": logs_days}
 
     return errors, cleaned
 
@@ -259,6 +268,8 @@ def settings_build(config, ffplayout_data):  # builds the values shown in the pa
         "engine_gap_target": config["engine"]["gap_target"],
         "engine_gap_max": config["engine"]["gap_max"],
         "engine_mode": config["engine"].get("engine_mode", "lite"),
+        "logs_cleanup": config.get("logs", {}).get("cleanup", False),
+        "logs_retention_days": config.get("logs", {}).get("retention_days", 30),
     }
 
     if ffplayout_data:  # the values of ffplayout are the ones that count
@@ -454,6 +465,7 @@ def settings_register(app):
         new_config["ffplayout"]["base_url"] = cleaned["ff_base_url"]
         new_config["ffplayout"]["channel_id"] = cleaned["ff_channel_id"]
         new_config["engine"].update(cleaned["engine"])
+        new_config["logs"] = cleaned["logs"]
         config_write(new_config)
         messages.append({"type": "success", "text": "Elmuth settings saved"})
         if port_changed:
@@ -1421,8 +1433,8 @@ def outputs_read_form(form, current):  # (main output, other outputs or None, ri
             "stream_type": stream_type,
             "stream_url": stream_url,
             "inherit_resolution": inherit,
-            "width": 0 if inherit else width,
-            "height": 0 if inherit else height,
+            "width": stored.get("width", 0) if inherit else width,
+            "height": stored.get("height", 0) if inherit else height,
             "fps": fps,
             "video_codec": video_codec,
             "video_options": video_options,
@@ -1444,9 +1456,14 @@ def outputs_read_form(form, current):  # (main output, other outputs or None, ri
             others.append(output)
 
         if real_id is not None and stored.get("enabled"):
-            for field in ("mode", "stream_type", "stream_url", "video_codec", "audio_codec", "width", "height"):
+            def used_size(item):  # an output that inherits the program size does not use its stored size
+                return None if item.get("inherit_resolution") else (item.get("width"), item.get("height"))
+
+            for field in ("mode", "stream_type", "stream_url", "video_codec", "audio_codec"):
                 if stored.get(field) != output.get(field):
                     risky.append(f"output {label}: {field} changes, the output is restarted")
+            if used_size(stored) != used_size(output):
+                risky.append(f"output {label}: size changes, the output is restarted")
             if effective_options(codec_settings_for(family_schema, stored.get("video_codec", "")), stored.get("video_options", {})) != effective_options(codec_settings_for(family_schema, video_codec), video_options):
                 risky.append(f"output {label}: encoder options change, the output is restarted")
             if not enabled:
