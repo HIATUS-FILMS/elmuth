@@ -8,13 +8,18 @@ import time
 
 import flask_login
 import requests
-from flask import jsonify, render_template, request, session, make_response
+from flask import jsonify, make_response, render_template, request, session
 
 from bcolors import console_log
-from media import fetch_media, get_media_row, mark_media_aired, media_name, set_media_graphics
+from ffplayout import ffheaders, readaddress, readid
+from media import (
+    fetch_media,
+    get_media_row,
+    mark_media_aired,
+    media_name,
+)
 from planifier import get_playing_date, get_playout_state
 from toast import with_toast
-from ffplayout import ffheaders, readaddress, readid
 
 MAX_LAYERS = 8
 DEFAULT_WIDTH = 1920
@@ -68,7 +73,14 @@ def get_media_list(search=""):  # media of the database, matched on the file nam
         with sqlite3.connect("databases/medias.db") as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
-            pattern = "%" + search.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+            pattern = (
+                "%"
+                + search.strip()
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_")
+                + "%"
+            )
             cursor.execute(
                 """SELECT * FROM media
                    WHERE filename LIKE ? ESCAPE '!' OR COALESCE(medianame, '') LIKE ? ESCAPE '!'
@@ -214,7 +226,9 @@ def logo_send(pos_x, pos_y, width, opacity):
         )
         if put_response.status_code in (200, 201, 204):
             return True
-        console_log("ERROR", f"Logo config PUT refused ({put_response.status_code}): {put_response.text}",
+        console_log(
+            "ERROR",
+            f"Logo config PUT refused ({put_response.status_code}): {put_response.text}",
         )
     except Exception as e:
         console_log("ERROR", f"Error saving logo config : {e}")
@@ -277,7 +291,9 @@ def normalize_layers(layers):
         if not isinstance(layer, dict):
             continue
 
-        settings = layer.get("settings") if isinstance(layer.get("settings"), dict) else {}
+        settings = (
+            layer.get("settings") if isinstance(layer.get("settings"), dict) else {}
+        )
         position = layer.get("position") or settings.get("position") or [0, 0]
         if isinstance(position, (list, tuple)) and len(position) >= 2:
             settings["position_x"] = position[0]
@@ -297,7 +313,9 @@ def normalize_layers(layers):
         if "opacity" not in settings:
             settings["opacity"] = layer.get("opacity", 1)
 
-        layer_id = layer.get("layer") if layer.get("layer") is not None else layer.get("id")
+        layer_id = (
+            layer.get("layer") if layer.get("layer") is not None else layer.get("id")
+        )
         normalized.append(
             {
                 "layer": layer_id,
@@ -341,7 +359,11 @@ def get_live_layer_ids():  # ids of the layers stored in ffplayout, None if it d
         response = requests.get(url, headers=ffheaders(), timeout=5)
         if response.status_code == 200 and isinstance(response.json(), dict):
             layers = response.json().get("layers", [])
-            return {str(layer.get("layer")) for layer in layers if isinstance(layer, dict)}
+            return {
+                str(layer.get("layer"))
+                for layer in layers
+                if isinstance(layer, dict)
+            }
     except Exception as e:
         console_log("ERROR", f"Unable to read the graphics : {e}")
     return None
@@ -410,7 +432,9 @@ def graphics_send(action, layer_id=None, name="", settings=None):
     try:
         send_response = requests.post(url, headers=headers, json=payload, timeout=5)
     except Exception as e:
-        console_log("ERROR", f"Graphics action '{action}' (layer {layer_id}) failed : {e}",
+        console_log(
+            "ERROR",
+            f"Graphics action '{action}' (layer {layer_id}) failed : {e}",
         )
         return False
 
@@ -418,7 +442,9 @@ def graphics_send(action, layer_id=None, name="", settings=None):
         console_log("WARN", "Graphics revision out of date")
         return False
     if send_response.status_code not in (200, 201, 204):
-        console_log("ERROR", f"Graphics action '{action}' refused ({send_response.status_code}): {send_response.text}",
+        console_log(
+            "ERROR",
+            f"Graphics action '{action}' refused ({send_response.status_code}): {send_response.text}",
         )
         return False
     return True
@@ -694,7 +720,9 @@ def set_composition_running(comp_id, running):  # takes or stops the layers of a
             settings["position"] = [pos_x, pos_y]
             settings["position_x"] = pos_x
             settings["position_y"] = pos_y
-            ok = graphics_send("take", layer_id, layer.get("name") or f"Layer {layer_id}", settings)
+            ok = graphics_send(
+                "take", layer_id, layer.get("name") or f"Layer {layer_id}", settings
+            )
             if ok:
                 layer["running"] = True
                 layer["active"] = True
@@ -710,7 +738,9 @@ def set_composition_running(comp_id, running):  # takes or stops the layers of a
     comp["running"] = any(layer.get("running") for layer in comp.get("layers", []))
     save_compositions(compositions)
     if not all_ok:
-        console_log("WARN", f"Some layers of {comp.get('name')} were refused by ffplayout")
+        console_log(
+            "WARN", f"Some layers of {comp.get('name')} were refused by ffplayout"
+        )
     return all_ok
 
 
@@ -730,10 +760,14 @@ def composition_apply(state):  # takes the composition linked to a media when it
     comp_id = row["composition_id"] if row else None
 
     if previous_comp and previous_comp != comp_id:
-        console_log("INFO", f"Stopping composition {previous_comp}, its media left the air")
+        console_log(
+            "INFO", f"Stopping composition {previous_comp}, its media left the air"
+        )
         set_composition_running(previous_comp, False)
     if comp_id:
-        console_log("INFO", f"Taking composition {comp_id} for {os.path.basename(source)}")
+        console_log(
+            "INFO", f"Taking composition {comp_id} for {os.path.basename(source)}"
+        )
         set_composition_running(comp_id, True)
 
 
@@ -783,9 +817,11 @@ def start_logo_watcher():  # started once, restores a logo left dimmed by a rest
     console_log("INFO", "Playout watcher started")
 
 
-def graphics_register(app):
+def graphics_routes_graphics_page(app):
     start_logo_watcher()
     app.jinja_env.globals["max_layers"] = MAX_LAYERS
+    app.jinja_env.globals["graphics_compositions"] = get_compositions
+    app.jinja_env.globals["media_name"] = media_name
 
     @app.route("/graphics", methods=["GET"])
     @flask_login.login_required
@@ -967,6 +1003,9 @@ def graphics_register(app):
         save_draft_and_comp(draft, True)
         return layers_response(draft)
 
+
+def graphics_routes_graphics_save(app):
+
     @app.route("/graphics/save", methods=["POST"])
     @flask_login.login_required
     def graphics_save():
@@ -1011,7 +1050,9 @@ def graphics_register(app):
             "modules/graphics_assets_items.html",
             medias=get_media_list(request.args.get("search", "")),
             active_comp_id=(
-                "logo" if session.get("active_comp_id") == "logo" else get_active_comp().get("id")
+                "logo"
+                if session.get("active_comp_id") == "logo"
+                else get_active_comp().get("id")
             ),
         )
 
@@ -1021,7 +1062,9 @@ def graphics_register(app):
         active_tab = get_left_tab()
         medias_list = get_media_list() if active_tab == "assets" else []
         active_id = (
-            "logo" if session.get("active_comp_id") == "logo" else get_active_comp().get("id")
+            "logo"
+            if session.get("active_comp_id") == "logo"
+            else get_active_comp().get("id")
         )
         return render_template(
             "modules/graphics_assets.html",
@@ -1059,13 +1102,16 @@ def graphics_register(app):
         session.modified = True
 
         graphics_data = load_comp_into_draft(new_comp)
-        return with_toast((
-            render_comps_tab(get_logo_status(), compositions, new_id)
-            + canvas_oob(graphics_data)
-            + layers_oob(
-                render_template("modules/graphics_layers.html", graphics=graphics_data)
-            )
-        ), 'Composition created')
+        return with_toast(
+            (
+                render_comps_tab(get_logo_status(), compositions, new_id)
+                + canvas_oob(graphics_data)
+                + layers_oob(
+                    render_template("modules/graphics_layers.html", graphics=graphics_data)
+                )
+            ),
+            "Composition created",
+        )
 
     @app.route("/graphics/compositions/play", methods=["POST"])
     @flask_login.login_required
@@ -1134,25 +1180,12 @@ def graphics_register(app):
             response += canvas_oob(draft) + layers_oob(
                 render_template("modules/graphics_layers.html", graphics=draft)
             )
-        return with_toast(response, "Composition on air" if comp["running"] else "Composition stopped")
-
-    app.jinja_env.globals["graphics_compositions"] = get_compositions
-    app.jinja_env.globals["media_name"] = media_name
-
-    @app.route("/playout/media/graphics", methods=["POST"])
-    @flask_login.login_required
-    def playout_media_graphics():
-        filename = request.form.get("filename", "")
-        comp_id = request.form.get("composition", "")
-        valid_ids = {comp["id"] for comp in get_compositions()}
-        set_media_graphics(
-            filename,
-            comp_id if comp_id in valid_ids else None,
-            request.form.get("ad") == "on",
+        return with_toast(
+            response, "Composition on air" if comp["running"] else "Composition stopped"
         )
-        return render_template(
-            "modules/playout_graphics_settings.html", media=get_media_row(filename)
-        )
+
+
+def graphics_routes_graphics_preview(app):
 
     @app.route("/graphics/preview", methods=["GET"])
     @flask_login.login_required
@@ -1246,7 +1279,10 @@ def graphics_register(app):
             )
 
         session.modified = True
-        return with_toast(render_comps_tab(get_logo_status(), new_comps, active_id), "Composition deleted")
+        return with_toast(
+            render_comps_tab(get_logo_status(), new_comps, active_id),
+            "Composition deleted",
+        )
 
     @app.route("/graphics/logo/select", methods=["GET"])
     @flask_login.login_required
@@ -1271,6 +1307,9 @@ def graphics_register(app):
                 )
             )
         )
+
+
+def graphics_routes_graphics_logo_save(app):
 
     @app.route("/graphics/logo/save", methods=["POST"])
     @flask_login.login_required
@@ -1346,4 +1385,15 @@ def graphics_register(app):
         session["draft_graphics"] = draft
         session.modified = True
 
-        return with_toast(render_comps_tab(get_logo_status(), comps, active_id), "Composition renamed")
+        return with_toast(
+            render_comps_tab(get_logo_status(), comps, active_id),
+            "Composition renamed",
+        )
+
+
+
+def graphics_routes_register(app):
+    graphics_routes_graphics_page(app)
+    graphics_routes_graphics_save(app)
+    graphics_routes_graphics_preview(app)
+    graphics_routes_graphics_logo_save(app)

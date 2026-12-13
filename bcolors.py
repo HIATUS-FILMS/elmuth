@@ -30,7 +30,3 @@ def console_log(
         + message
         + bcolors.ENDC
     )
-
-
-def bcol():
-    pass

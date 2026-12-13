@@ -30,37 +30,24 @@ def readid():
 
 
 def read_db():
-
     with open("settings/config.json", "r", encoding="utf-8") as db_scan:
         db_read = json.load(db_scan)
 
     auth_path = db_read["db"]["auth_path"]
     authdb = sqlite3.connect(auth_path)
-    with authdb:
-        cursor_auth = authdb.cursor()
-        cursor_auth.execute("SELECT username, password FROM el_ffplayout LIMIT 1")
-
-    result = cursor_auth.fetchone()
-    authdb.close()
-    return result
+    try:
+        with authdb:
+            cursor_auth = authdb.cursor()
+            cursor_auth.execute("SELECT username, password FROM el_ffplayout LIMIT 1")
+            return cursor_auth.fetchone()
+    finally:
+        authdb.close()
 
 
 def pass_decrypt():
     cipher_suite = Fernet(readkey().encode("utf-8"))
     plain_text = cipher_suite.decrypt(read_db()[1])
     return plain_text.decode("utf-8")
-
-
-def ffplayout_token():
-    client_id = read_db()[0]
-    client_secret = pass_decrypt()
-    token_url = readaddress() + "/auth/login"  # Returns tokens (Access) + (Refresh)
-    verify_url = (
-        readaddress() + "/auth/verify"
-    )  # Returns access and refresh tokens. Verification codes expire after five minutes
-    refresh_url = (
-        readaddress() + "/auth/refresh"
-    )  # Rotates it and returns a new token pairs
 
 
 def get_new_access_token():
@@ -80,7 +67,6 @@ def get_new_access_token():
     data = response.json()
 
     cached_token = data["access"]
-
     token_expiration_time = time.time() + (45 * 60 - 60)
 
     return cached_token
@@ -101,9 +87,7 @@ def ffheaders():
 
 
 def getinfo_current_media():
-
     headers = ffheaders()
-
     url = readaddress() + "/api/control/" + readid() + "/media/current"
     getinfo = requests.get(url, headers=headers)
     if getinfo.status_code == 200:
@@ -111,9 +95,7 @@ def getinfo_current_media():
 
 
 def getinfo_current_playlist():
-
     headers = ffheaders()
-
     today = datetime.date.today().strftime("%Y-%m-%d")
     url = readaddress() + "/api/playlist/" + readid() + "?date=" + today
     getinfo = requests.get(url, headers=headers)
@@ -122,9 +104,7 @@ def getinfo_current_playlist():
 
 
 def sendinfo_overlay():
-
     headers = ffheaders()
-
     url = readaddress() + "/api/control/" + readid() + "/text"
     sendinfo = requests.post(url, headers=headers)
     if sendinfo.status_code == 200:
@@ -132,9 +112,7 @@ def sendinfo_overlay():
 
 
 def sendinfo_prev():
-
     headers = ffheaders()
-
     url = readaddress() + "/api/control/" + readid() + "/playout"
     data = {"control": "back"}
     sendinfo = requests.post(url, headers=headers, json=data)
@@ -143,9 +121,7 @@ def sendinfo_prev():
 
 
 def sendinfo_play():
-
     headers = ffheaders()
-
     url = readaddress() + "/api/control/" + readid() + "/process"
     data = {"command": "start"}
     sendinfo = requests.post(url, headers=headers, json=data)
@@ -154,9 +130,7 @@ def sendinfo_play():
 
 
 def sendinfo_stop():
-
     headers = ffheaders()
-
     url = readaddress() + "/api/control/" + readid() + "/process"
     data = {"command": "stop"}
     sendinfo = requests.post(url, headers=headers, json=data)
@@ -165,9 +139,7 @@ def sendinfo_stop():
 
 
 def sendinfo_next():
-
     headers = ffheaders()
-
     url = readaddress() + "/api/control/" + readid() + "/playout"
     data = {"control": "next"}
     sendinfo = requests.post(url, headers=headers, json=data)

@@ -1,12 +1,9 @@
 # This manages the config.json file
 
-import datetime
 import json
 import os
 
-from bcolors import bcolors  # used for console messages color
-
-# defining the default config values
+from bcolors import console_log
 
 default_config = {
     "server": {
@@ -34,74 +31,32 @@ default_config = {
     },
 }
 
+CONFIG_PATH = "settings/config.json"
+config_loaded_logged = False
 
-CONFIG_LOADED_LOGGED = []  # filled once the "successfully loaded" message has been shown
 
+def config_soft():  # verifies if config.json exists, and generates it if not
+    global config_loaded_logged
 
-def config_soft():  # function to verify if config.json exists, and generates it if not
+    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+    file_missing = not os.path.exists(CONFIG_PATH)
+    file_empty = not file_missing and os.path.getsize(CONFIG_PATH) == 0
 
-    os.makedirs("settings", exist_ok=True)  # verify if the settings folder exists
-    file_path = "settings/config.json"  # defines the config.json path
-    file_missing = not os.path.exists(file_path)  # defines if the file is missing
-    file_empty = (
-        not file_missing and os.path.getsize(file_path) == 0
-    )  # defines if the file ils empty
+    if file_missing or file_empty:
+        console_log("ERROR", "The configuration file does not exist")
+        console_log("WARN", "Creating the configuration file...")
+        print(json.dumps(default_config, indent=4))
 
-    if file_missing or file_empty:  # if the file is missing or empty
-        print(
-            bcolors.FAIL
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [ERROR] The configuration file does not exist"
-            + bcolors.ENDC
-        )
-        print(
-            bcolors.WARNING
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [WARN] Creating the configuration file..."
-            + bcolors.ENDC
-        )
-
-        config_json = json.dumps(
-            default_config, indent=4
-        )  # we write previous parameters in "config_json"
-
-        print(config_json)  # just displaying the result
-
-        with open(
-            "settings/config.json", "w", encoding="utf-8"
-        ) as fichier:  # opening config.json and writing in it
+        with open(CONFIG_PATH, "w", encoding="utf-8") as fichier:
             json.dump(default_config, fichier, indent=4, ensure_ascii=False)
 
-        print(
-            bcolors.OKGREEN
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [INFO] The configuration was successfully created"
-            + bcolors.ENDC
-        )
+        console_log("INFO", "The configuration was successfully created")
 
-        with open(
-            "settings/config.json", "r", encoding="utf-8"
-        ) as config_load:  # loading the config file
-            config_loaded = json.load(config_load)
-
-        print(
-            bcolors.OKGREEN
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [INFO] The configuration was successfully loaded"
-            + bcolors.ENDC
-        )
-        print(" ")
-
-    with open(file_path, "r", encoding="utf-8") as config_load:
+    with open(CONFIG_PATH, "r", encoding="utf-8") as config_load:
         config_loaded = json.load(config_load)
 
-    if not CONFIG_LOADED_LOGGED:  # shown once per start, not at every read of the configuration
-        print(
-            bcolors.OKGREEN
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [INFO] The configuration was successfully loaded"
-            + bcolors.ENDC
-        )
-        CONFIG_LOADED_LOGGED.append(True)
+    if not config_loaded_logged:
+        console_log("INFO", "The configuration was successfully loaded")
+        config_loaded_logged = True
 
     return config_loaded

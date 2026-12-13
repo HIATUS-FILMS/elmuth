@@ -27,48 +27,55 @@ def connect_db():
 def init_db():
     os.makedirs(os.path.dirname(db), exist_ok=True)
     connect = connect_db()
-    connect.execute("""
-        CREATE TABLE IF NOT EXISTS media (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT UNIQUE NOT NULL,
-            medianame TEXT UNIQUE,
-            filepath TEXT NOT NULL,
-            type TEXT,
-            fam TEXT,
-            season TEXT,
-            length TEXT,
-            description TEXT,
-            storage TEXT,
-            firstaired TEXT,
-            lastaired TEXT,
-            present INTEGER DEFAULT 1,
-            width INTEGER DEFAULT 0,
-            height INTEGER DEFAULT 0
-            )
-    """)
-    connect.commit()
-    connect.close()
-    console_log("INFO", "The media database was successfully loaded")
-    migrate_db()
+    try:
+        with connect:
+            connect.execute("""
+                CREATE TABLE IF NOT EXISTS media (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    filename TEXT UNIQUE NOT NULL,
+                    medianame TEXT UNIQUE,
+                    filepath TEXT NOT NULL,
+                    type TEXT,
+                    fam TEXT,
+                    season TEXT,
+                    length TEXT,
+                    description TEXT,
+                    storage TEXT,
+                    firstaired TEXT,
+                    lastaired TEXT,
+                    present INTEGER DEFAULT 1,
+                    width INTEGER DEFAULT 0,
+                    height INTEGER DEFAULT 0
+                )
+            """)
+        console_log("INFO", "The media database was successfully loaded")
+        migrate_db(connect)
+    finally:
+        connect.close()
 
 
-def migrate_db():
-    connect = connect_db()
-    cols = {r["name"] for r in connect.execute("PRAGMA table_info(media)")}
-    if "duration" not in cols:
-        connect.execute("ALTER TABLE media ADD COLUMN duration REAL")
-    if "width" not in cols:
-        connect.execute("ALTER TABLE media ADD COLUMN width INTEGER DEFAULT 0")
-    if "height" not in cols:
-        connect.execute("ALTER TABLE media ADD COLUMN height INTEGER DEFAULT 0")
-    if "composition_id" not in cols:
-        connect.execute("ALTER TABLE media ADD COLUMN composition_id TEXT")
-    if "episode" not in cols:
-        connect.execute("ALTER TABLE media ADD COLUMN episode TEXT")
-    if "ad" not in cols:
-        connect.execute("ALTER TABLE media ADD COLUMN ad INTEGER DEFAULT 0")
-    connect.commit()
-    connect.close()
+def migrate_db(connect=None):
+    own_conn = connect is None
+    if own_conn:
+        connect = connect_db()
+    try:
+        cols = {r["name"] for r in connect.execute("PRAGMA table_info(media)")}
+        with connect:
+            if "duration" not in cols:
+                connect.execute("ALTER TABLE media ADD COLUMN duration REAL")
+            if "width" not in cols:
+                connect.execute("ALTER TABLE media ADD COLUMN width INTEGER DEFAULT 0")
+            if "height" not in cols:
+                connect.execute("ALTER TABLE media ADD COLUMN height INTEGER DEFAULT 0")
+            if "composition_id" not in cols:
+                connect.execute("ALTER TABLE media ADD COLUMN composition_id TEXT")
+            if "episode" not in cols:
+                connect.execute("ALTER TABLE media ADD COLUMN episode TEXT")
+            if "ad" not in cols:
+                connect.execute("ALTER TABLE media ADD COLUMN ad INTEGER DEFAULT 0")
+    finally:
+        if own_conn:
+            connect.close()
 
 
 def get_media_row(filename):  # one media of the database, None if unknown
@@ -114,49 +121,60 @@ def set_media_graphics(filename, composition_id, ad):  # linked composition and 
         connect.close()
 
 
-def write_db(name, path, length, duration, width=0, height=0):
-    connect = connect_db()
+def write_db(name, path, length, duration, width=0, height=0, conn=None):
+    own_conn = conn is None
+    connect = conn or connect_db()
     try:
-        with connect:
-            connect.execute(
-                """INSERT INTO media (filename, filepath, length, duration, width, height) VALUES (?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(filename) DO UPDATE SET
-                       filepath = excluded.filepath,
-                       length = excluded.length,
-                       duration = excluded.duration,
-                       width = excluded.width,
-                       height = excluded.height""",
-                (name, path, length, float(duration), int(width), int(height)),
-            )
+        sql = """INSERT INTO media (filename, filepath, length, duration, width, height) VALUES (?, ?, ?, ?, ?, ?)
+                 ON CONFLICT(filename) DO UPDATE SET
+                     filepath = excluded.filepath,
+                     length = excluded.length,
+                     duration = excluded.duration,
+                     width = excluded.width,
+                     height = excluded.height"""
+        params = (name, path, length, float(duration), int(width), int(height))
+        if own_conn:
+            with connect:
+                connect.execute(sql, params)
+        else:
+            connect.execute(sql, params)
     except Exception as e:
         console_log("ERROR", f"An error occurred while writing the media : {e}")
     finally:
-        connect.close()
+        if own_conn:
+            connect.close()
 
 
-def get_known_size(name):  # size already in the database, the png is not downloaded again
-    connect = connect_db()
-    row = connect.execute(
-        "SELECT width, height FROM media WHERE filename = ?", (name,)
-    ).fetchone()
-    connect.close()
-    if row and row["width"] > 0 and row["height"] > 0:
-        return row["width"], row["height"]
-    return None
+def get_known_size(name, conn=None):  # size already in the database, the png is not downloaded again
+    own_conn = conn is None
+    connect = conn or connect_db()
+    try:
+        row = connect.execute(
+            "SELECT width, height FROM media WHERE filename = ?", (name,)
+        ).fetchone()
+        if row and row["width"] > 0 and row["height"] > 0:
+            return row["width"], row["height"]
+        return None
+    finally:
+        if own_conn:
+            connect.close()
 
 
-def get_data(source_path):
+def get_data(source_path, session=None):
     url = readaddress() + "/api/file/" + readid() + "/browse"
-
     payload = {"source": source_path, "folders_only": False}
+    requester = session or requests
 
-    data = requests.post(url, headers=ffheaders(), json=payload, timeout=30)
+    try:
+        data = requester.post(url, headers=ffheaders(), json=payload, timeout=30)
+    except Exception as e:
+        console_log("ERROR", f"API request failed for the path {source_path} : {e}")
+        return {}
 
     if data.status_code == 200:
         return data.json()
-    else:
-        console_log("ERROR", f"API error {data.status_code} for the path {source_path}")
-        return {}
+    console_log("ERROR", f"API error {data.status_code} for the path {source_path}")
+    return {}
 
 
 def format_length(duration_sec):  # 75 gives 01:15, one hour or more gives 01:01:15
@@ -170,14 +188,16 @@ def format_length(duration_sec):  # 75 gives 01:15, one hour or more gives 01:01
     return f"{minutes:02d}:{seconds:02d}"
 
 
-def media_agent(path_current=""):
-    call_api = get_data(path_current)
+def _scan_folder(path_current, conn, http_session):
+    call_api = get_data(path_current, session=http_session)
 
     files = call_api.get("files", [])
     folders = call_api.get("folders", [])
 
     for file in files:
         name = file.get("name")
+        if not name:
+            continue
 
         if name.lower().endswith(MEDIA_EXTENSIONS):
             console_log("INFO", f"The file {name} has been found in {path_current}")
@@ -186,9 +206,13 @@ def media_agent(path_current=""):
             width, height = 0, 0
 
             if name.lower().endswith(".png"):
-                width, height = get_known_size(name) or get_image_size(
-                    path_current, name
-                )
+                known = get_known_size(name, conn=conn)
+                if known:
+                    width, height = known
+                else:
+                    width, height = get_image_size(
+                        path_current, name, session=http_session
+                    )
 
             write_db(
                 name,
@@ -197,23 +221,26 @@ def media_agent(path_current=""):
                 duration_sec,
                 width,
                 height,
+                conn=conn,
             )
-
         else:
             console_log(
                 "WARN", f"The file {name} is not compatible (Wrong file extension)"
             )
 
     for folder in folders:
-        if path_current:
-            path_new = f"{path_current}/{folder}"
-
-        else:
-            path_new = folder
-
+        path_new = f"{path_current}/{folder}" if path_current else folder
         console_log("INFO", f"Scanning {path_new}")
+        _scan_folder(path_new, conn, http_session)
 
-        media_agent(path_new)
+
+def media_agent(path_current=""):
+    connect = connect_db()
+    try:
+        with connect, requests.Session() as http_session:
+            _scan_folder(path_current, connect, http_session)
+    finally:
+        connect.close()
 
 
 def media_file_path(source):  # path ffplayout opens, source is relative to the storage
@@ -246,14 +273,15 @@ def fetch_media(source, timeout=5):  # bytes of a media file, None if ffplayout 
         return None
 
 
-def get_image_size(path_current, name):  # width and height of a png, 0 if unknown
+def get_image_size(path_current, name, session=None):  # width and height of a png, 0 if unknown
+    requester = session or requests
     try:
         token_url = f"{readaddress()}/api/file/{readid()}/access-token"
         file_path = media_file_path(
             f"{path_current}/{name}" if path_current else name
         )
 
-        token_resp = requests.post(
+        token_resp = requester.post(
             token_url, headers=ffheaders(), json={"filename": file_path}, timeout=5
         )
 
@@ -269,7 +297,7 @@ def get_image_size(path_current, name):  # width and height of a png, 0 if unkno
         image_url = f"{readaddress()}/file/{readid()}{file_path}?access={token}"
 
         # the size is in the first 24 bytes of a png
-        with requests.get(image_url, timeout=5, stream=True) as response:
+        with requester.get(image_url, timeout=5, stream=True) as response:
             if response.status_code != 200:
                 console_log(
                     "ERROR", f"Unable to download {name} ({response.status_code})"

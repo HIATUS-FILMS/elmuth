@@ -213,23 +213,42 @@ def audio_read_form(form):  # (payload for ffplayout, errors), the chosen standa
     return payload, errors
 
 
-def audio_apply(payload, restart=False):  # sends the audio part to ffplayout, returns the messages to show
-    url = f"{readaddress()}/api/playout/config/{readid()}/audio"
-    if restart:
-        url += "?restart_if_running=true"
+def audio_apply(payload, restart=False):  # saves the audio part with the full config, returns the messages to show
+    base = f"{readaddress()}/api/playout/config/{readid()}"
     try:
-        response = requests.patch(url, headers=ffheaders(), json=payload, timeout=15)
+        read = requests.get(base, headers=ffheaders(), timeout=10)
     except Exception as e:
         return [{"type": "error", "text": f"Audio not saved, ffplayout did not answer : {e}"}]
+    if read.status_code != 200:
+        return [{"type": "error", "text": f"Audio not saved, ffplayout did not answer ({read.status_code})"}]
 
-    if response.status_code != 200:
+    config = read.json()
+    config["audio"] = {**config.get("audio", {}), **payload}
+    try:
+        response = requests.put(base, headers=ffheaders(), json=config, timeout=20)
+    except Exception as e:
+        return [{"type": "error", "text": f"Audio not saved, ffplayout did not answer : {e}"}]
+    if response.status_code not in (200, 201, 204):
         console_log("ERROR", f"Audio settings refused ({response.status_code}) : {response.text}")
         return [{"type": "error", "text": f"Audio not saved, refused by ffplayout ({response.status_code})"}]
 
-    if response.json().get("requires_restart"):
+    data = response.json() if response.content else {}
+    if not (isinstance(data, dict) and data.get("requires_restart")):
+        return [{"type": "success", "text": "Audio saved"}]
+    if not restart:
         return [{"type": "warning", "text": "Audio saved, a restart of the playout is needed for it to apply"}]
-    return [{"type": "success", "text": "Audio saved"}]
-
+    try:
+        process = requests.post(
+            f"{readaddress()}/api/control/{readid()}/process",
+            headers=ffheaders(),
+            json={"command": "restart"},
+            timeout=15,
+        )
+    except Exception as e:
+        return [{"type": "warning", "text": f"Audio saved, but the playout did not restart : {e}"}]
+    if process.status_code != 200:
+        return [{"type": "warning", "text": f"Audio saved, but the playout did not restart ({process.status_code})"}]
+    return [{"type": "success", "text": "Audio saved, playout restarted"}]
 
 def audio_register(app):  # the audio card of the settings page reads the state through this global
     app.jinja_env.globals["audio_state"] = audio_state

@@ -9,32 +9,21 @@ import sqlite3
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 
 import flask_login
 import requests
-from urllib.parse import urlsplit
 from cryptography.fernet import Fernet
 from flask import redirect, render_template, request, session
 
 import engine
 import ffplayout
 from audio_settings import audio_apply, audio_read_form
-from bcolors import bcolors
-from config import default_config
+from bcolors import console_log
+from config import CONFIG_PATH, default_config
 from ffplayout import ffheaders, readaddress, readid, readkey
 
-CONFIG_PATH = "settings/config.json"
 BACKUP_PATH = "settings/ffplayout_config_backup.json"  # the config of ffplayout as it was before elmuth changed it, it contains secrets like the stream keys
-
-
-def settings_log(color, level, message):  # prints a message like the rest of elmuth
-    print(
-        color
-        + datetime.datetime.now().strftime("%H:%M:%S")
-        + f" [{level}] "
-        + message
-        + bcolors.ENDC
-    )
 
 
 def merge_defaults(
@@ -203,7 +192,7 @@ def ffplayout_user():  # the user of ffplayout, it is stored in the database and
         user_row = ffplayout.read_db()
         return user_row[0] if user_row else ""
     except Exception as e:
-        settings_log(bcolors.FAIL, "ERROR", f"Error reading the ffplayout user : {e}")
+        console_log("ERROR", f"Error reading the ffplayout user : {e}")
         return ""
 
 
@@ -221,7 +210,7 @@ def ffplayout_read():  # reads the config, the channel and the presets of ffplay
             f"{base}/presets/{readid()}", headers=headers, timeout=10
         )
     except Exception as e:
-        settings_log(bcolors.FAIL, "ERROR", f"ffplayout can't be reached : {e}")
+        console_log("ERROR", f"ffplayout can't be reached : {e}")
         return None, f"ffplayout can't be reached ({e})"
 
     for response, name in [
@@ -230,10 +219,7 @@ def ffplayout_read():  # reads the config, the channel and the presets of ffplay
         (presets_response, "presets"),
     ]:
         if response.status_code != 200:
-            settings_log(
-                bcolors.FAIL,
-                "ERROR",
-                f"ffplayout refused to give its {name} : {response.status_code}",
+            console_log("ERROR", f"ffplayout refused to give its {name} : {response.status_code}",
             )
             return (
                 None,
@@ -338,8 +324,7 @@ def ffplayout_write(
             timeout=15,
         )
     except Exception as e:
-        settings_log(
-            bcolors.FAIL, "ERROR", f"Error while sending the config to ffplayout : {e}"
+        console_log("ERROR", f"Error while sending the config to ffplayout : {e}"
         )
         return False, f"ffplayout can't be reached ({e})", False
 
@@ -350,10 +335,7 @@ def ffplayout_write(
             requires_restart = False
         return True, "", requires_restart
 
-    settings_log(
-        bcolors.FAIL,
-        "ERROR",
-        f"ffplayout refused the config : {response.status_code} {response.text}",
+    console_log("ERROR", f"ffplayout refused the config : {response.status_code} {response.text}",
     )
     if response.status_code == 403:
         return (
@@ -363,231 +345,6 @@ def ffplayout_write(
         )
     return False, f"ffplayout refused the change (error {response.status_code})", False
 
-
-def settings_register(app):
-    update_register(app)
-    app.jinja_env.globals["graphics_state"] = graphics_state
-    app.jinja_env.globals["processing_state"] = processing_state
-    app.jinja_env.globals["ingest_state"] = ingest_state
-    app.jinja_env.globals["outputs_state"] = outputs_state
-
-    @app.route("/settings/ingest/row", methods=["GET"])
-    @flask_login.login_required
-    def settings_ingest_row():  # an empty listener card, added with "+"
-        return render_template("modules/settings_ingest.html", new_prefix=f"ing_new_{uuid.uuid4().hex[:8]}_")
-
-    @app.route("/settings/outputs/row", methods=["GET"])
-    @flask_login.login_required
-    def settings_outputs_row():  # an empty output card, added with "+"
-        state = outputs_state()
-        if state is None:
-            return "ffplayout did not answer", 503
-        return render_template("modules/settings_outputs.html", new_prefix=f"out_new_{uuid.uuid4().hex[:8]}_", state=state)
-    @app.route("/settings", methods=["GET"])
-    @flask_login.login_required
-    def settings_page():
-        config = config_load()
-        ffplayout_data, ffplayout_error = ffplayout_read()
-
-        messages = session.pop("settings_messages", [])
-        if ffplayout_error:
-            messages.append(
-                {
-                    "type": "error",
-                    "text": f"{ffplayout_error}. The settings of ffplayout can't be shown or saved.",
-                }
-            )
-
-        return render_template(
-            "settings.html",
-            settings=settings_build(config, ffplayout_data),
-            messages=messages,
-        )
-
-    @app.route("/settings/save", methods=["POST"])
-    @flask_login.login_required
-    def settings_save():
-        config = config_load()
-        errors, cleaned = settings_validate(request.form)
-        audio_payload, audio_errors = audio_read_form(request.form)
-        errors += audio_errors
-        graphics_payload, graphics_errors = graphics_read_form(request.form)
-        errors += graphics_errors
-        processing_changes, processing_errors = processing_read_form(request.form)
-        errors += processing_errors
-        outputs_current = outputs_state()
-        if outputs_current is None:
-            errors.append("Outputs : ffplayout did not answer, the outputs were not saved")
-            outputs_main, outputs_list, outputs_risky = None, None, []
-        else:
-            outputs_main, outputs_list, outputs_risky, outputs_errors = outputs_read_form(request.form, outputs_current)
-            errors += outputs_errors
-            if outputs_risky and request.form.get("out_confirm") != "on":
-                errors.append("Outputs : " + "; ".join(outputs_risky) + ". Tick the confirmation to apply these changes")
-        ingest_current = ingest_state()
-        if ingest_current is None:
-            # the listeners are unknown, they must not be sent back empty
-            errors.append("Ingest : ffplayout did not answer, the listeners were not saved")
-            ingest_listeners, ingest_risky = None, []
-        else:
-            ingest_listeners, ingest_risky, ingest_errors = ingest_read_form(request.form, ingest_current)
-            errors += ingest_errors
-            if ingest_risky and request.form.get("ing_confirm") != "on":
-                errors.append("Ingest : " + "; ".join(ingest_risky) + ". Tick the confirmation to apply these changes")
-
-        if errors:  # nothing is saved, and the page is shown again with what was typed
-            ffplayout_data, ffplayout_error = ffplayout_read()
-            settings = settings_build(config, ffplayout_data)
-            for form_key in request.form:
-                if form_key in settings and form_key not in (
-                    "ff_overlay_preset",
-                    "presets",
-                ):
-                    settings[form_key] = request.form[form_key]
-            messages = [{"type": "error", "text": error} for error in errors]
-            return render_template(
-                "settings.html", settings=settings, messages=messages
-            )
-
-        messages = []
-        current_user = ffplayout_user()
-        link_changed = (
-            cleaned["ff_base_url"] != config["ffplayout"]["base_url"]
-            or cleaned["ff_channel_id"] != str(config["ffplayout"]["channel_id"])
-            or cleaned["ff_user"] != current_user
-            or cleaned["ff_password"] != ""
-        )
-
-        # the config of elmuth
-        new_config = copy.deepcopy(config)
-        port_changed = cleaned["server_port"] != str(config["server"]["port"])
-        new_config["server"]["port"] = cleaned["server_port"]
-        new_config["ffplayout"]["base_url"] = cleaned["ff_base_url"]
-        new_config["ffplayout"]["channel_id"] = cleaned["ff_channel_id"]
-        new_config["engine"].update(cleaned["engine"])
-        new_config["logs"] = cleaned["logs"]
-        config_write(new_config)
-        messages.append({"type": "success", "text": "Elmuth settings saved"})
-        if port_changed:
-            messages.append(
-                {
-                    "type": "warning",
-                    "text": "The new port is used after a restart of elmuth",
-                }
-            )
-
-        # the user and the password of ffplayout
-        if cleaned["ff_user"] != current_user or cleaned["ff_password"] != "":
-            try:
-                credentials_update(
-                    new_config["db"]["auth_path"],
-                    cleaned["ff_user"],
-                    cleaned["ff_password"],
-                    readkey(),
-                )
-                messages.append(
-                    {"type": "success", "text": "Ffplayout user and password saved"}
-                )
-            except Exception as e:
-                settings_log(
-                    bcolors.FAIL,
-                    "ERROR",
-                    f"Error while saving the ffplayout user : {e}",
-                )
-                messages.append(
-                    {
-                        "type": "error",
-                        "text": "The ffplayout user could not be saved, see the console",
-                    }
-                )
-        if link_changed:
-            forget_ffplayout_token()
-
-        # the settings that are stored in ffplayout
-        ffplayout_data, ffplayout_error = ffplayout_read()
-        if ffplayout_error:
-            messages.append(
-                {
-                    "type": "error",
-                    "text": f"{ffplayout_error}. The settings of ffplayout were not saved.",
-                }
-            )
-        else:
-            messages += audio_apply(audio_payload, request.form.get("restart_if_running") == "on")
-            messages += graphics_apply(graphics_payload)
-            messages += processing_apply(processing_changes)
-            if ingest_listeners is not None:
-                messages += ingest_apply(ingest_listeners)
-            if outputs_list is not None or outputs_main is not None:
-                messages += outputs_apply(outputs_main, outputs_list)
-            playout_config = ffplayout_data["config"]
-            current_day_start = (
-                normalize_time(
-                    playout_config.get("playlist", {}).get("day_start") or ""
-                )
-                or ""
-            )  # "now" counts as empty
-            current_preset = playout_config.get("text", {}).get("preset_id")
-            preset_ids = [preset.get("id") for preset in ffplayout_data["presets"]]
-
-            changes = {}
-            if cleaned["ff_day_start"] != current_day_start:
-                changes["day_start"] = cleaned["ff_day_start"]
-            if cleaned["ff_overlay_preset"] != current_preset:
-                if (
-                    cleaned["ff_overlay_preset"] is not None
-                    and cleaned["ff_overlay_preset"] not in preset_ids
-                ):
-                    messages.append(
-                        {
-                            "type": "error",
-                            "text": "This overlay preset does not exist in ffplayout",
-                        }
-                    )
-                else:
-                    changes["preset_id"] = cleaned["ff_overlay_preset"]
-
-            effective_day_start = current_day_start
-            if changes:
-                saved, error_text, requires_restart = ffplayout_write(
-                    playout_config, changes
-                )
-                if saved:
-                    messages.append(
-                        {"type": "success", "text": "Ffplayout settings saved"}
-                    )
-                    if requires_restart:
-                        messages.append(
-                            {
-                                "type": "warning",
-                                "text": "Ffplayout has to be restarted to use them. A restart interrupts the broadcast, do it when you can",
-                            }
-                        )
-                    effective_day_start = changes.get("day_start", current_day_start)
-                else:
-                    messages.append(
-                        {
-                            "type": "error",
-                            "text": f"Ffplayout settings were not saved : {error_text}",
-                        }
-                    )
-
-            if effective_day_start not in ("", "00:00:00"):
-                messages.append(
-                    {
-                        "type": "warning",
-                        "text": "The playlist engine only plans blocks correctly when the day starts at 00:00:00",
-                    }
-                )
-
-            if (
-                new_config["ffplayout"].get("day_start", "") != effective_day_start
-            ):  # keeps the local copy, used for the airing times
-                new_config["ffplayout"]["day_start"] = effective_day_start
-                config_write(new_config)
-
-        session["settings_messages"] = messages
-        return redirect("/settings")
 
 ELMUTH_VERSION = "26.1"
 GITHUB_REPO = "HIATUS-FILMS/elmuth"
@@ -648,7 +405,7 @@ def check_for_update():  # asks GitHub, stores the answer and returns it
             notes=(release.get("body") or "")[:600],
         )
     except Exception as e:
-        settings_log(bcolors.FAIL, "ERROR", f"Unable to check for updates : {e}")
+        console_log("ERROR", f"Unable to check for updates : {e}")
     write_update_state(state)
     return state
 
@@ -714,7 +471,7 @@ def get_playout_config():  # the whole playout config, None if ffplayout does no
         if response.status_code == 200:
             return response.json()
     except Exception as e:
-        settings_log(bcolors.FAIL, "ERROR", f"Unable to read the graphics settings : {e}")
+        console_log("ERROR", f"Unable to read the graphics settings : {e}")
     return None
 
 
@@ -787,7 +544,7 @@ def graphics_apply(payload):  # sends each scope to ffplayout, returns the messa
             messages.append({"type": "error", "text": f"Graphics not saved, ffplayout did not answer : {e}"})
             continue
         if response.status_code not in (200, 201, 204):
-            settings_log(bcolors.FAIL, "ERROR", f"Graphics settings refused ({response.status_code}) : {response.text}")
+            console_log("ERROR", f"Graphics settings refused ({response.status_code}) : {response.text}")
             messages.append({"type": "error", "text": f"Graphics not saved, refused by ffplayout ({response.status_code})"})
     if not messages:
         messages.append({"type": "success", "text": "Graphics saved"})
@@ -806,7 +563,7 @@ def get_codecs():  # the codec schema of the channel, None if ffplayout does not
         if response.status_code == 200:
             return response.json().get("recording", {})
     except Exception as e:
-        settings_log(bcolors.FAIL, "ERROR", f"Unable to read the codecs : {e}")
+        console_log("ERROR", f"Unable to read the codecs : {e}")
     return None
 
 
@@ -1009,7 +766,7 @@ def processing_apply(changes):  # the full config is read, the sections are chan
     except Exception as e:
         return [{"type": "error", "text": f"Processing not saved, ffplayout did not answer : {e}"}]
     if response.status_code not in (200, 201, 204):
-        settings_log(bcolors.FAIL, "ERROR", f"Processing refused ({response.status_code}) : {response.text}")
+        console_log("ERROR", f"Processing refused ({response.status_code}) : {response.text}")
         return [{"type": "error", "text": f"Processing not saved, refused by ffplayout ({response.status_code})"}]
     data = response.json() if response.content else {}
     if isinstance(data, dict) and data.get("requires_restart"):
@@ -1187,7 +944,7 @@ def ingest_apply(listeners):  # sends the listeners only, the rest of the config
     except Exception as e:
         return [{"type": "error", "text": f"Ingest not saved, ffplayout did not answer : {e}"}]
     if response.status_code not in (200, 201, 204):
-        settings_log(bcolors.FAIL, "ERROR", f"Ingest refused ({response.status_code}) : {response.text}")
+        console_log("ERROR", f"Ingest refused ({response.status_code}) : {response.text}")
         return [{"type": "error", "text": f"Ingest not saved, refused by ffplayout ({response.status_code})"}]
     return [{"type": "success", "text": "Ingest saved"}]
 
@@ -1210,7 +967,7 @@ def get_codec_families():  # the codec schema of every output family, None if ff
         if response.status_code == 200:
             return response.json()
     except Exception as e:
-        settings_log(bcolors.FAIL, "ERROR", f"Unable to read the codecs : {e}")
+        console_log("ERROR", f"Unable to read the codecs : {e}")
     return None
 
 
@@ -1307,6 +1064,148 @@ def outputs_state():  # the main output first, then the others, None if ffplayou
     return {"rows": rows, "new_row": new_row, "listener_pairs": listener_pairs, "listener_ids": listener_ids, "families": families}
 
 
+def output_rows(form, stored_main, stored_by_id):  # the rows of the form : (key, prefix, stored output)
+    rows = []
+    if stored_main:
+        rows.append(("main", "out_main_", stored_main))
+    rows += [(output_id, f"out_{output_id}_", stored_by_id[output_id]) for output_id in stored_by_id]
+    for prefix in new_prefixes(form, "out_new_"):
+        if form.get(f"{prefix}label", "").strip() or form.get(f"{prefix}stream_url", "").strip():
+            rows.append((None, prefix, {}))
+    return rows
+
+
+def read_output_fields(form, prefix, stored, real_id, label, families, listener_ids, errors):  # the values of one output, None when it is not valid
+    enabled = form.get(f"{prefix}enabled") == "on"
+    mode = form.get(f"{prefix}mode", "stream")
+    stream_type = form.get(f"{prefix}stream_type", "rtmp")
+    if mode not in OUTPUT_MODES:
+        errors.append(f"Output {label} : unknown mode {mode}")
+        return None
+    if mode == "stream" and stream_type not in OUTPUT_TYPES:
+        errors.append(f"Output {label} : unknown stream type {stream_type}")
+        return None
+
+    stream_url = form.get(f"{prefix}stream_url", "").strip() or stored.get("stream_url", "")
+    if mode == "stream" and enabled and not stream_url:
+        errors.append(f"Output {label} : an enabled stream needs a target URL")
+        return None
+    if mode == "stream" and stream_type in ("rtmp", "srt", "udp") and stream_url and not stream_url.startswith(f"{stream_type}://"):
+        errors.append(f"Output {label} : the target must start with {stream_type}://")
+        return None
+
+    family = mode if mode in ("hls", "moq") else stream_type
+    family_schema = families.get(family, {})
+    video_codec = form.get(f"{prefix}video_codec", "") or stored.get("video_codec", "")
+    audio_codec = form.get(f"{prefix}audio_codec", "") or stored.get("audio_codec", "")
+    if mode != "desktop":
+        if video_codec not in output_codec_names(families, family, "video"):
+            errors.append(f"Output {label} : unknown video codec {video_codec}")
+            return None
+        if audio_codec not in output_codec_names(families, family, "audio"):
+            errors.append(f"Output {label} : unknown audio codec {audio_codec}")
+            return None
+
+    try:
+        inherit = form.get(f"{prefix}inherit_resolution") == "on"
+        width = int(form.get(f"{prefix}width", "0") or 0)
+        height = int(form.get(f"{prefix}height", "0") or 0)
+        fps = float(form.get(f"{prefix}fps", "0") or 0)
+        audio_bitrate = int(form.get(f"{prefix}audio_bitrate", "128") or 128)
+        segment = int(form.get(f"{prefix}hls_segment_duration", "6") or 6)
+        list_size = int(form.get(f"{prefix}hls_list_size", "5") or 5)
+    except ValueError:
+        errors.append(f"Output {label} : sizes, rates and bitrates must be numbers")
+        return None
+    if not inherit and not (2 <= width <= 8192 and 2 <= height <= 8192 and width % 2 == 0 and height % 2 == 0):
+        errors.append(f"Output {label} : width and height must be even numbers between 2 and 8192")
+        return None
+    if fps < 0 or fps > 120 or audio_bitrate < 0 or segment < 1 or list_size < 1:
+        errors.append(f"Output {label} : frame rate, bitrate, segment and list size are out of range")
+        return None
+    hls_name = form.get(f"{prefix}hls_playlist_name", "").strip()
+    if mode == "hls" and not hls_name:
+        errors.append(f"Output {label} : an HLS output needs a playlist name")
+        return None
+
+    encoding_source = form.get(f"{prefix}encoding_source_id", "").strip()
+    encoding_source_id = int(encoding_source) if encoding_source.isdigit() else None
+    if encoding_source_id is not None and encoding_source_id == real_id:
+        errors.append(f"Output {label} : an output cannot use its own encoding")
+        return None
+    listener_raw = form.get(f"{prefix}forward_listener_id", "").strip()
+    forward_listener = int(listener_raw) if listener_raw.isdigit() else None
+    if forward_listener is not None and forward_listener not in listener_ids:
+        errors.append(f"Output {label} : unknown ingest listener {forward_listener}")
+        return None
+    forward_mode = form.get(f"{prefix}forward_mode", "auto")
+    if forward_mode not in OUTPUT_FORWARD_MODES:
+        errors.append(f"Output {label} : unknown forward mode {forward_mode}")
+        return None
+
+    try:
+        protocol_options = text_to_map(form.get(f"{prefix}protocol_options", ""))
+        muxer_options = text_to_map(form.get(f"{prefix}muxer_options", ""))
+    except ValueError as e:
+        errors.append(f"Output {label} : {e}")
+        return None
+
+    video_posted = {}
+    for setting in codec_settings_for(family_schema, video_codec):
+        value = form.get(f"vopt__{prefix}{setting['key']}")
+        if value is not None:
+            video_posted[setting["key"]] = value
+    same_video = video_codec == stored.get("video_codec")
+    video_options, video_errors = build_codec_options(
+        codec_settings_for(family_schema, video_codec), video_posted,
+        stored.get("video_options", {}) if same_video else {},
+    )
+    errors.extend(f"Output {label} : {e}" for e in video_errors)
+
+    fields = {
+        "label": label,
+        "enabled": enabled,
+        "mode": mode,
+        "stream_type": stream_type,
+        "stream_url": stream_url,
+        "inherit_resolution": inherit,
+        "width": stored.get("width", 0) if inherit else width,
+        "height": stored.get("height", 0) if inherit else height,
+        "fps": fps,
+        "video_codec": video_codec,
+        "video_options": video_options,
+        "audio_codec": audio_codec,
+        "audio_options": stored.get("audio_options", {}) if audio_codec == stored.get("audio_codec") else {},
+        "audio_bitrate": audio_bitrate,
+        "forward_mode": forward_mode,
+        "forward_listener_id": forward_listener,
+        "encoding_source_id": encoding_source_id,
+        "hls_playlist_name": hls_name,
+        "hls_segment_duration": segment,
+        "hls_list_size": list_size,
+        "protocol_options": protocol_options,
+        "muxer_options": muxer_options,
+    }
+    return fields, family_schema
+
+
+def used_size(item):  # an output that inherits the program size does not use its stored size
+    return None if item.get("inherit_resolution") else (item.get("width"), item.get("height"))
+
+
+def restart_risks(stored, output, family_schema, risky):  # the changes that restart an enabled output
+    label = output["label"]
+    for field in ("mode", "stream_type", "stream_url", "video_codec", "audio_codec"):
+        if stored.get(field) != output.get(field):
+            risky.append(f"output {label}: {field} changes, the output is restarted")
+    if used_size(stored) != used_size(output):
+        risky.append(f"output {label}: size changes, the output is restarted")
+    if effective_options(codec_settings_for(family_schema, stored.get("video_codec", "")), stored.get("video_options", {})) != effective_options(codec_settings_for(family_schema, output["video_codec"]), output["video_options"]):
+        risky.append(f"output {label}: encoder options change, the output is restarted")
+    if not output["enabled"]:
+        risky.append(f"output {label} is disabled")
+
+
 def outputs_read_form(form, current):  # (main output, other outputs or None, risky changes, errors)
     errors, risky = [], []
     families = get_codec_families()
@@ -1318,156 +1217,31 @@ def outputs_read_form(form, current):  # (main output, other outputs or None, ri
     listener_ids = {listener.get("id") for listener in ((config.get("ingest") or {}).get("listeners") or [])}
     next_id = max([output.get("id") or 0 for output in [stored_main] + list(stored_by_id.values())] + [0]) + 1
 
-    rows = []
-    if stored_main:
-        rows.append(("main", "out_main_", stored_main))
-    rows += [(output_id, f"out_{output_id}_", stored_by_id[output_id]) for output_id in stored_by_id]
-    for prefix in new_prefixes(form, "out_new_"):
-        if form.get(f"{prefix}label", "").strip() or form.get(f"{prefix}stream_url", "").strip():
-            rows.append((None, prefix, {}))
-
     main_output, others = None, []
-    for key, prefix, stored in rows:
+    for key, prefix, stored in output_rows(form, stored_main, stored_by_id):
         if key is not None and key != "main" and form.get(f"{prefix}remove") == "on":
             if stored.get("enabled"):
                 risky.append(f"output {stored.get('label') or key} is removed while enabled")
             continue
         real_id = stored.get("id") if key is not None else None
         label = form.get(f"{prefix}label", "").strip() or f"Output {real_id or 'new'}"
-        enabled = form.get(f"{prefix}enabled") == "on"
-        mode = form.get(f"{prefix}mode", "stream")
-        stream_type = form.get(f"{prefix}stream_type", "rtmp")
-        if mode not in OUTPUT_MODES:
-            errors.append(f"Output {label} : unknown mode {mode}")
+        parsed = read_output_fields(form, prefix, stored, real_id, label, families, listener_ids, errors)
+        if parsed is None:
             continue
-        if mode == "stream" and stream_type not in OUTPUT_TYPES:
-            errors.append(f"Output {label} : unknown stream type {stream_type}")
-            continue
-
-        new_url = form.get(f"{prefix}stream_url", "").strip()
-        stream_url = new_url or stored.get("stream_url", "")
-        if mode == "stream" and enabled and not stream_url:
-            errors.append(f"Output {label} : an enabled stream needs a target URL")
-            continue
-        if mode == "stream" and stream_type in ("rtmp", "srt", "udp") and stream_url and not stream_url.startswith(f"{stream_type}://"):
-            errors.append(f"Output {label} : the target must start with {stream_type}://")
-            continue
-
-        family = mode if mode in ("hls", "moq") else stream_type
-        family_schema = families.get(family, {})
-        video_codec = form.get(f"{prefix}video_codec", "") or stored.get("video_codec", "")
-        audio_codec = form.get(f"{prefix}audio_codec", "") or stored.get("audio_codec", "")
-        if mode != "desktop":
-            if video_codec not in output_codec_names(families, family, "video"):
-                errors.append(f"Output {label} : unknown video codec {video_codec}")
-                continue
-            if audio_codec not in output_codec_names(families, family, "audio"):
-                errors.append(f"Output {label} : unknown audio codec {audio_codec}")
-                continue
-
-        try:
-            inherit = form.get(f"{prefix}inherit_resolution") == "on"
-            width = int(form.get(f"{prefix}width", "0") or 0)
-            height = int(form.get(f"{prefix}height", "0") or 0)
-            fps = float(form.get(f"{prefix}fps", "0") or 0)
-            audio_bitrate = int(form.get(f"{prefix}audio_bitrate", "128") or 128)
-            segment = int(form.get(f"{prefix}hls_segment_duration", "6") or 6)
-            list_size = int(form.get(f"{prefix}hls_list_size", "5") or 5)
-        except ValueError:
-            errors.append(f"Output {label} : sizes, rates and bitrates must be numbers")
-            continue
-        if not inherit and not (2 <= width <= 8192 and 2 <= height <= 8192 and width % 2 == 0 and height % 2 == 0):
-            errors.append(f"Output {label} : width and height must be even numbers between 2 and 8192")
-            continue
-        if fps < 0 or fps > 120 or audio_bitrate < 0 or segment < 1 or list_size < 1:
-            errors.append(f"Output {label} : frame rate, bitrate, segment and list size are out of range")
-            continue
-        hls_name = form.get(f"{prefix}hls_playlist_name", "").strip()
-        if mode == "hls" and not hls_name:
-            errors.append(f"Output {label} : an HLS output needs a playlist name")
-            continue
-
-        encoding_source = form.get(f"{prefix}encoding_source_id", "").strip()
-        encoding_source_id = int(encoding_source) if encoding_source.isdigit() else None
-        if encoding_source_id is not None and encoding_source_id == real_id:
-            errors.append(f"Output {label} : an output cannot use its own encoding")
-            continue
-        listener_raw = form.get(f"{prefix}forward_listener_id", "").strip()
-        forward_listener = int(listener_raw) if listener_raw.isdigit() else None
-        if forward_listener is not None and forward_listener not in listener_ids:
-            errors.append(f"Output {label} : unknown ingest listener {forward_listener}")
-            continue
-        forward_mode = form.get(f"{prefix}forward_mode", "auto")
-        if forward_mode not in OUTPUT_FORWARD_MODES:
-            errors.append(f"Output {label} : unknown forward mode {forward_mode}")
-            continue
-
-        try:
-            protocol_options = text_to_map(form.get(f"{prefix}protocol_options", ""))
-            muxer_options = text_to_map(form.get(f"{prefix}muxer_options", ""))
-        except ValueError as e:
-            errors.append(f"Output {label} : {e}")
-            continue
-
-        video_posted = {}
-        for setting in codec_settings_for(family_schema, video_codec):
-            value = form.get(f"vopt__{prefix}{setting['key']}")
-            if value is not None:
-                video_posted[setting["key"]] = value
-        same_video = video_codec == stored.get("video_codec")
-        video_options, video_errors = build_codec_options(
-            codec_settings_for(family_schema, video_codec), video_posted,
-            stored.get("video_options", {}) if same_video else {},
-        )
-        errors.extend(f"Output {label} : {e}" for e in video_errors)
+        fields, family_schema = parsed
 
         new_id = real_id if real_id is not None else next_id
         if real_id is None:
             next_id += 1
         output = dict(stored)
-        output.update({
-            "id": new_id,
-            "label": label,
-            "enabled": enabled,
-            "mode": mode,
-            "stream_type": stream_type,
-            "stream_url": stream_url,
-            "inherit_resolution": inherit,
-            "width": stored.get("width", 0) if inherit else width,
-            "height": stored.get("height", 0) if inherit else height,
-            "fps": fps,
-            "video_codec": video_codec,
-            "video_options": video_options,
-            "audio_codec": audio_codec,
-            "audio_options": stored.get("audio_options", {}) if audio_codec == stored.get("audio_codec") else {},
-            "audio_bitrate": audio_bitrate,
-            "forward_mode": forward_mode,
-            "forward_listener_id": forward_listener,
-            "encoding_source_id": encoding_source_id,
-            "hls_playlist_name": hls_name,
-            "hls_segment_duration": segment,
-            "hls_list_size": list_size,
-            "protocol_options": protocol_options,
-            "muxer_options": muxer_options,
-        })
+        output.update(dict(fields, id=new_id))
         if key == "main":
             main_output = output
         else:
             others.append(output)
 
         if real_id is not None and stored.get("enabled"):
-            def used_size(item):  # an output that inherits the program size does not use its stored size
-                return None if item.get("inherit_resolution") else (item.get("width"), item.get("height"))
-
-            for field in ("mode", "stream_type", "stream_url", "video_codec", "audio_codec"):
-                if stored.get(field) != output.get(field):
-                    risky.append(f"output {label}: {field} changes, the output is restarted")
-            if used_size(stored) != used_size(output):
-                risky.append(f"output {label}: size changes, the output is restarted")
-            if effective_options(codec_settings_for(family_schema, stored.get("video_codec", "")), stored.get("video_options", {})) != effective_options(codec_settings_for(family_schema, video_codec), video_options):
-                risky.append(f"output {label}: encoder options change, the output is restarted")
-            if not enabled:
-                risky.append(f"output {label} is disabled")
+            restart_risks(stored, output, family_schema, risky)
 
     if len(others) > OUTPUT_MAX - 1:
         errors.append(f"Outputs : a channel accepts up to {OUTPUT_MAX} outputs, the main one included")
@@ -1493,9 +1267,233 @@ def outputs_apply(main_output, others):  # the full config is read, the main out
     except Exception as e:
         return [{"type": "error", "text": f"Outputs not saved, ffplayout did not answer : {e}"}]
     if response.status_code not in (200, 201, 204):
-        settings_log(bcolors.FAIL, "ERROR", f"Outputs refused ({response.status_code}) : {response.text}")
+        console_log("ERROR", f"Outputs refused ({response.status_code}) : {response.text}")
         return [{"type": "error", "text": f"Outputs not saved, refused by ffplayout ({response.status_code})"}]
     data = response.json() if response.content else {}
     if isinstance(data, dict) and data.get("requires_restart"):
         return [{"type": "warning", "text": "Outputs saved, a restart of the channel is needed for them to apply"}]
     return [{"type": "success", "text": "Outputs saved"}]
+
+
+def settings_register(app):
+    update_register(app)
+    app.jinja_env.globals["graphics_state"] = graphics_state
+    app.jinja_env.globals["processing_state"] = processing_state
+    app.jinja_env.globals["ingest_state"] = ingest_state
+    app.jinja_env.globals["outputs_state"] = outputs_state
+
+    @app.route("/settings/ingest/row", methods=["GET"])
+    @flask_login.login_required
+    def settings_ingest_row():  # an empty listener card, added with "+"
+        return render_template("modules/settings_ingest.html", new_prefix=f"ing_new_{uuid.uuid4().hex[:8]}_")
+
+    @app.route("/settings/outputs/row", methods=["GET"])
+    @flask_login.login_required
+    def settings_outputs_row():  # an empty output card, added with "+"
+        state = outputs_state()
+        if state is None:
+            return "ffplayout did not answer", 503
+        return render_template("modules/settings_outputs.html", new_prefix=f"out_new_{uuid.uuid4().hex[:8]}_", state=state)
+
+    @app.route("/settings", methods=["GET"])
+    @flask_login.login_required
+    def settings_page():
+        config = config_load()
+        ffplayout_data, ffplayout_error = ffplayout_read()
+
+        messages = session.pop("settings_messages", [])
+        if ffplayout_error:
+            messages.append(
+                {
+                    "type": "error",
+                    "text": f"{ffplayout_error}. The settings of ffplayout can't be shown or saved.",
+                }
+            )
+
+        return render_template(
+            "settings.html",
+            settings=settings_build(config, ffplayout_data),
+            messages=messages,
+        )
+
+    @app.route("/settings/save", methods=["POST"])
+    @flask_login.login_required
+    def settings_save():
+        config = config_load()
+        errors, cleaned = settings_validate(request.form)
+        audio_payload, audio_errors = audio_read_form(request.form)
+        errors += audio_errors
+        graphics_payload, graphics_errors = graphics_read_form(request.form)
+        errors += graphics_errors
+        processing_changes, processing_errors = processing_read_form(request.form)
+        errors += processing_errors
+        outputs_current = outputs_state()
+        if outputs_current is None:
+            errors.append("Outputs : ffplayout did not answer, the outputs were not saved")
+            outputs_main, outputs_list, outputs_risky = None, None, []
+        else:
+            outputs_main, outputs_list, outputs_risky, outputs_errors = outputs_read_form(request.form, outputs_current)
+            errors += outputs_errors
+            if outputs_risky and request.form.get("out_confirm") != "on":
+                errors.append("Outputs : " + "; ".join(outputs_risky) + ". Tick the confirmation to apply these changes")
+        ingest_current = ingest_state()
+        if ingest_current is None:
+            # the listeners are unknown, they must not be sent back empty
+            errors.append("Ingest : ffplayout did not answer, the listeners were not saved")
+            ingest_listeners, ingest_risky = None, []
+        else:
+            ingest_listeners, ingest_risky, ingest_errors = ingest_read_form(request.form, ingest_current)
+            errors += ingest_errors
+            if ingest_risky and request.form.get("ing_confirm") != "on":
+                errors.append("Ingest : " + "; ".join(ingest_risky) + ". Tick the confirmation to apply these changes")
+
+        if errors:  # nothing is saved, and the page is shown again with what was typed
+            ffplayout_data, ffplayout_error = ffplayout_read()
+            settings = settings_build(config, ffplayout_data)
+            for form_key in request.form:
+                if form_key in settings and form_key not in (
+                    "ff_overlay_preset",
+                    "presets",
+                ):
+                    settings[form_key] = request.form[form_key]
+            messages = [{"type": "error", "text": error} for error in errors]
+            return render_template(
+                "settings.html", settings=settings, messages=messages
+            )
+
+        messages = []
+        current_user = ffplayout_user()
+        link_changed = (
+            cleaned["ff_base_url"] != config["ffplayout"]["base_url"]
+            or cleaned["ff_channel_id"] != str(config["ffplayout"]["channel_id"])
+            or cleaned["ff_user"] != current_user
+            or cleaned["ff_password"] != ""
+        )
+
+        # the config of elmuth
+        new_config = copy.deepcopy(config)
+        port_changed = cleaned["server_port"] != str(config["server"]["port"])
+        new_config["server"]["port"] = cleaned["server_port"]
+        new_config["ffplayout"]["base_url"] = cleaned["ff_base_url"]
+        new_config["ffplayout"]["channel_id"] = cleaned["ff_channel_id"]
+        new_config["engine"].update(cleaned["engine"])
+        new_config["logs"] = cleaned["logs"]
+        config_write(new_config)
+        messages.append({"type": "success", "text": "Elmuth settings saved"})
+        if port_changed:
+            messages.append(
+                {
+                    "type": "warning",
+                    "text": "The new port is used after a restart of elmuth",
+                }
+            )
+
+        # the user and the password of ffplayout
+        if cleaned["ff_user"] != current_user or cleaned["ff_password"] != "":
+            try:
+                credentials_update(
+                    new_config["db"]["auth_path"],
+                    cleaned["ff_user"],
+                    cleaned["ff_password"],
+                    readkey(),
+                )
+                messages.append(
+                    {"type": "success", "text": "Ffplayout user and password saved"}
+                )
+            except Exception as e:
+                console_log("ERROR", f"Error while saving the ffplayout user : {e}",
+                )
+                messages.append(
+                    {
+                        "type": "error",
+                        "text": "The ffplayout user could not be saved, see the console",
+                    }
+                )
+        if link_changed:
+            forget_ffplayout_token()
+
+        # the settings that are stored in ffplayout
+        ffplayout_data, ffplayout_error = ffplayout_read()
+        if ffplayout_error:
+            messages.append(
+                {
+                    "type": "error",
+                    "text": f"{ffplayout_error}. The settings of ffplayout were not saved.",
+                }
+            )
+        else:
+            messages += audio_apply(audio_payload, request.form.get("restart_if_running") == "on")
+            messages += graphics_apply(graphics_payload)
+            messages += processing_apply(processing_changes)
+            if ingest_listeners is not None:
+                messages += ingest_apply(ingest_listeners)
+            if outputs_list is not None or outputs_main is not None:
+                messages += outputs_apply(outputs_main, outputs_list)
+            playout_config = ffplayout_data["config"]
+            current_day_start = (
+                normalize_time(
+                    playout_config.get("playlist", {}).get("day_start") or ""
+                )
+                or ""
+            )  # "now" counts as empty
+            current_preset = playout_config.get("text", {}).get("preset_id")
+            preset_ids = [preset.get("id") for preset in ffplayout_data["presets"]]
+
+            changes = {}
+            if cleaned["ff_day_start"] != current_day_start:
+                changes["day_start"] = cleaned["ff_day_start"]
+            if cleaned["ff_overlay_preset"] != current_preset:
+                if (
+                    cleaned["ff_overlay_preset"] is not None
+                    and cleaned["ff_overlay_preset"] not in preset_ids
+                ):
+                    messages.append(
+                        {
+                            "type": "error",
+                            "text": "This overlay preset does not exist in ffplayout",
+                        }
+                    )
+                else:
+                    changes["preset_id"] = cleaned["ff_overlay_preset"]
+
+            effective_day_start = current_day_start
+            if changes:
+                saved, error_text, requires_restart = ffplayout_write(
+                    playout_config, changes
+                )
+                if saved:
+                    messages.append(
+                        {"type": "success", "text": "Ffplayout settings saved"}
+                    )
+                    if requires_restart:
+                        messages.append(
+                            {
+                                "type": "warning",
+                                "text": "Ffplayout has to be restarted to use them. A restart interrupts the broadcast, do it when you can",
+                            }
+                        )
+                    effective_day_start = changes.get("day_start", current_day_start)
+                else:
+                    messages.append(
+                        {
+                            "type": "error",
+                            "text": f"Ffplayout settings were not saved : {error_text}",
+                        }
+                    )
+
+            if effective_day_start not in ("", "00:00:00"):
+                messages.append(
+                    {
+                        "type": "warning",
+                        "text": "The playlist engine only plans blocks correctly when the day starts at 00:00:00",
+                    }
+                )
+
+            if (
+                new_config["ffplayout"].get("day_start", "") != effective_day_start
+            ):  # keeps the local copy, used for the airing times
+                new_config["ffplayout"]["day_start"] = effective_day_start
+                config_write(new_config)
+
+        session["settings_messages"] = messages
+        return redirect("/settings")

@@ -1,14 +1,13 @@
 # Playlist templates manager
 
-import datetime
 import json
 import os
 import sqlite3
 
-from bcolors import bcolors
+from bcolors import console_log
+from engine import ENGINE_MODES
 
-# defining the templates values
-
+TEMPLATES_PATH = "programs/templates.json"
 default_templates = {
     "example": {
         "name": "Example template",
@@ -23,9 +22,12 @@ default_templates = {
     }
 }
 
+templates_loaded_logged = False
+
 
 def save_templates(templates):
-    with open("programs/templates.json", "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(TEMPLATES_PATH), exist_ok=True)
+    with open(TEMPLATES_PATH, "w", encoding="utf-8") as f:
         json.dump(templates, f, indent=4, ensure_ascii=False)
 
 
@@ -43,84 +45,34 @@ def migrate_template_dates(templates):  # "first aired / last aired" became "val
     return changed
 
 
-TEMPLATES_LOADED_LOGGED = []  # filled once the "successfully loaded" message has been shown
+def templates_soft():  # verifies if templates.json exists, and generates it if not
+    global templates_loaded_logged
 
+    os.makedirs(os.path.dirname(TEMPLATES_PATH), exist_ok=True)
+    file_missing = not os.path.exists(TEMPLATES_PATH)
+    file_empty = not file_missing and os.path.getsize(TEMPLATES_PATH) == 0
 
-def templates_soft():  # function to verify if templates.json exists, and generates it if not
+    if file_missing or file_empty:
+        console_log("ERROR", "The templates file does not exist")
+        console_log("WARN", "Creating the templates file...")
+        print(json.dumps(default_templates, indent=4))
+        save_templates(default_templates)
+        console_log("INFO", "The templates was successfully created")
 
-    os.makedirs("programs", exist_ok=True)  # verify if the programs folder exists
-    file_path = "programs/templates.json"  # defines the templates.json path
-    file_missing = not os.path.exists(file_path)  # defines if the file is missing
-    file_empty = (
-        not file_missing and os.path.getsize(file_path) == 0
-    )  # defines if the file ils empty
-
-    if file_missing or file_empty:  # if the file is missing or empty
-        print(
-            bcolors.FAIL
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [ERROR] The templates file does not exist"
-            + bcolors.ENDC
-        )
-        print(
-            bcolors.WARNING
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [WARN] Creating the templates file..."
-            + bcolors.ENDC
-        )
-
-        templates_json = json.dumps(
-            default_templates, indent=4
-        )  # we write previous parameters in "templates_json"
-
-        print(templates_json)  # just displaying the result
-
-        with open(
-            "programs/templates.json", "w", encoding="utf-8"
-        ) as fichier:  # opening templates.json and writing in it
-            json.dump(default_templates, fichier, indent=4, ensure_ascii=False)
-
-        print(
-            bcolors.OKGREEN
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [INFO] The templates was successfully created"
-            + bcolors.ENDC
-        )
-
-        with open(
-            "programs/templates.json", "r", encoding="utf-8"
-        ) as templates_load:  # loading the templates file
-            templates_loaded = json.load(templates_load)
-
-        print(
-            bcolors.OKGREEN
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [INFO] The templates was successfully loaded"
-            + bcolors.ENDC
-        )
-        print(" ")
-        print(templates_loaded)
-
-    with open(file_path, "r", encoding="utf-8") as templates_load:
+    with open(TEMPLATES_PATH, "r", encoding="utf-8") as templates_load:
         templates_loaded = json.load(templates_load)
 
     if migrate_template_dates(templates_loaded):
         save_templates(templates_loaded)
 
-    if not TEMPLATES_LOADED_LOGGED:  # shown once per start, not at every read of the templates
-        print(
-            bcolors.OKGREEN
-            + datetime.datetime.now().strftime("%H:%M:%S")
-            + " [INFO] The templates was successfully loaded"
-            + bcolors.ENDC
-        )
-        TEMPLATES_LOADED_LOGGED.append(True)
+    if not templates_loaded_logged:
+        console_log("INFO", "The templates was successfully loaded")
+        templates_loaded_logged = True
 
     return templates_loaded
 
 
 def template_create_new():
-    file_path = "programs/templates.json"
     templates = templates_soft()
 
     default_name = "new_template"
@@ -142,14 +94,11 @@ def template_create_new():
         "blocks": [],
     }
 
-    with open(file_path, "w", encoding="utf-8") as f:
-        json.dump(templates, f, indent=4, ensure_ascii=False)
-
+    save_templates(templates)
     return templates
 
 
 def template_save_data(form_data, template_key):
-    file_path = "programs/templates.json"
     templates = templates_soft()
 
     if template_key in templates:
@@ -161,30 +110,24 @@ def template_save_data(form_data, template_key):
         templates[template_key]["valid_from"] = form_data.get("first") or "N/A"
         templates[template_key]["valid_until"] = form_data.get("last") or "N/A"
         template_mode = form_data.get("engine_mode", "")
-        if template_mode in ("lite", "advanced"):
+        if template_mode in ENGINE_MODES:
             templates[template_key]["engine_mode"] = template_mode
         else:
-            templates[template_key].pop("engine_mode", None)  # inherits the global mode
+            templates[template_key].pop("engine_mode", None)
 
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(templates, f, indent=4, ensure_ascii=False)
+        save_templates(templates)
 
     return templates
 
 
 def template_delete(template_key):
-    file_path = "programs/templates.json"
     templates = templates_soft()
 
     if template_key in templates:
         del templates[template_key]
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(templates, f, indent=4, ensure_ascii=False)
+        save_templates(templates)
 
     return templates
-
-
-ENGINE_MODES = ("lite", "advanced")
 
 
 def order_options(form_data, loop=False):  # the "Ordre" choice of the form, turned into the engine options
@@ -248,12 +191,11 @@ def build_block(form_data, loop=False):  # a block from the form, loop is kept w
     }
     block_mode = form_data.get("block_engine_mode", "")
     if block_mode in ENGINE_MODES:
-        block["engine_mode"] = block_mode  # absent means inherited from the template
+        block["engine_mode"] = block_mode
     return block
 
 
 def template_add_block(template_key, form_data):
-    file_path = "programs/templates.json"
     templates = templates_soft()
 
     if template_key in templates:
@@ -263,15 +205,12 @@ def template_add_block(template_key, form_data):
         templates[template_key]["blocks"].sort(
             key=lambda x: x.get("time_start", "00:00:00")
         )
-
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(templates, f, indent=4, ensure_ascii=False)
+        save_templates(templates)
 
     return templates
 
 
 def template_update_block(template_key, block_index, form_data):  # replaces one block, then sorts them again
-    file_path = "programs/templates.json"
     templates = templates_soft()
 
     if template_key in templates:
@@ -280,34 +219,29 @@ def template_update_block(template_key, block_index, form_data):  # replaces one
             old_loop = blocks[block_index].get("options", {}).get("loop", False)
             blocks[block_index] = build_block(form_data, loop=old_loop)
             blocks.sort(key=lambda x: x.get("time_start", "00:00:00"))
-
-            with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(templates, f, indent=4, ensure_ascii=False)
+            save_templates(templates)
 
     return templates
 
 
 def template_delete_block(template_key, block_index):
-    file_path = "programs/templates.json"
     templates = templates_soft()
 
     if template_key in templates:
         blocks = templates[template_key].get("blocks", [])
         if 0 <= block_index < len(blocks):
             blocks.pop(block_index)
-            with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(templates, f, indent=4, ensure_ascii=False)
+            save_templates(templates)
 
     return templates
 
+
 def template_rename(template_key, new_name):
-    file_path = "programs/templates.json"
     templates = templates_soft()
 
     if template_key in templates and new_name:
         templates[template_key]["name"] = new_name
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(templates, f, indent=4, ensure_ascii=False)
+        save_templates(templates)
 
     return templates
 
@@ -333,5 +267,5 @@ def get_media_list_by_family(fam_name):
             cursor.execute("SELECT filename FROM media WHERE fam = ?", (fam_name,))
             medias = [row["filename"] for row in cursor.fetchall()]
     except Exception as e:
-        print(f"Error reading media database for family {fam_name}: {e}")
+        console_log("ERROR", f"Error reading media database for family {fam_name}: {e}")
     return medias

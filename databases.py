@@ -1,52 +1,40 @@
 # This manages elmuth databases
 
-import datetime
 import os
 import sqlite3
 
-from bcolors import bcolors
+from bcolors import console_log
 from config import config_soft
 
 
 def init_db():
-
     config = config_soft()
 
     os.makedirs("databases", exist_ok=True)
     auth_path = config["db"]["auth_path"]
     authdb = sqlite3.connect(auth_path)
-    print(
-        bcolors.OKGREEN
-        + datetime.datetime.now().strftime("%H:%M:%S")
-        + " [INFO] The database was successfully loaded"
-        + bcolors.ENDC
-    )
+    console_log("INFO", "The database was successfully loaded")
 
     try:
         with authdb:
             cursor_auth = authdb.cursor()
-            sql = """CREATE TABLE IF NOT EXISTS el_ffplayout (
-                        username TEXT,
-                        password TEXT
-            );"""
-            cursor_auth.execute(sql)
-            authdb.commit()
+            cursor_auth.execute(
+                """CREATE TABLE IF NOT EXISTS el_ffplayout (
+                    username TEXT,
+                    password TEXT
+                );"""
+            )
+            cursor_auth.execute(
+                """CREATE TABLE IF NOT EXISTS el_credentials (
+                    id_client INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT,
+                    password TEXT
+                );"""
+            )
     except Exception as e:
-        print(f"An error occured while creating the table:{e}")
-
-    try:
-        with authdb:
-            cursor_auth = authdb.cursor()
-            sql = """CREATE TABLE IF NOT EXISTS el_credentials (
-                        id_client INTEGER PRIMARY KEY AUTOINCREMENT,
-                        username TEXT,
-                        password TEXT
-            );"""
-            cursor_auth.execute(sql)
-            authdb.commit()
-    except Exception as e:
-        print(f"An error occured while creating the table:{e}")
-    authdb.close()
+        console_log("ERROR", f"An error occured while creating the table:{e}")
+    finally:
+        authdb.close()
 
 
 def db_connect():
