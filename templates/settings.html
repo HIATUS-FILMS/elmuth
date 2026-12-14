@@ -307,8 +307,38 @@
                         </label>
                         <div class="flex flex-col gap-1">
                             <label class="block text-xs font-medium text-heading">Keep logs for (days)</label>
-                            <input name="logs_retention_days" type="number" min="1" step="1" value="{{ settings.logs_retention_days if settings else 30 }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner"><button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button><input name="logs_retention_days" type="number" min="1" max="3650" step="1" value="{{ settings.logs_retention_days if settings else 30 }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button></div>
                         </div>
+                    </div>
+                    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+                        <p class="text-sm font-medium text-heading mb-1">EPG and M3U</p>
+                        <p class="text-[10px] text-zinc-500">Public at /epg.xml and /playlist.m3u. Leave the timezone and the HLS address empty to detect them.</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Timezone (empty = server)</label>
+                                <select name="epg_timezone" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"><option value="" {% if not settings or not settings.epg.timezone %}selected{% endif %}>Auto (server)</option>{% for region, zones in timezone_groups(settings.epg.timezone if settings else None) %}<optgroup label="{{ region }}">{% for zone in zones %}<option value="{{ zone }}" {% if settings and settings.epg.timezone == zone %}selected{% endif %}>{{ zone }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Days in the guide</label>
+                                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner"><button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button><input name="epg_days" type="number" min="1" max="14" step="1" value="{{ settings.epg.days if settings else 7 }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button></div>
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Channel id</label>
+                                <input name="epg_channel_id" type="text" value="{{ settings.epg.channel_id if settings else 'elmuth' }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Channel name</label>
+                                <input name="epg_channel_name" type="text" value="{{ settings.epg.channel_name if settings else 'Elmuth' }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            </div>
+                            <div class="flex flex-col gap-1 col-span-2">
+                                <label class="block text-xs font-medium text-heading">HLS address (empty = this server)</label>
+                                <input name="epg_hls_url" type="text" value="{{ settings.epg.hls_url if settings else '' }}" placeholder="https://tv.example.org/public/1/live/master.m3u8" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            </div>
+                        </div>
+                        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+                            <input type="checkbox" name="epg_mark_new" {% if settings and settings.epg.mark_new %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+                            Mark new and repeated programmes
+                        </label>
                     </div>
                     {% include "modules/settings_audio.html" %}
                     {% include "modules/settings_graphics.html" %}

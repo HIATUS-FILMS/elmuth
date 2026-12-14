@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import flask_login
 import requests
@@ -51,6 +52,14 @@ def config_load():  # loads config.json with every default value, even the ones 
         **default_config.get("engine", {}),
     }
     config_defaults["logs"] = {"cleanup": False, "retention_days": 30}
+    config_defaults["epg"] = {
+        "timezone": "",
+        "days": 7,
+        "channel_id": "elmuth",
+        "channel_name": "Elmuth",
+        "hls_url": "",
+        "mark_new": True,
+    }
     return merge_defaults(config_defaults, config_loaded)
 
 
@@ -183,6 +192,36 @@ def settings_validate(form):  # checks the form, returns the errors and the clea
         errors.append("Logs : keep the logs for at least 1 day")
         logs_days = 30
     cleaned["logs"] = {"cleanup": form.get("logs_cleanup") == "on", "retention_days": logs_days}
+    epg_errors = []
+    try:
+        epg_days = int(form.get("epg_days", "7") or 7)
+    except ValueError:
+        epg_days = 0
+    if not 1 <= epg_days <= 14:
+        epg_errors.append("EPG : the number of days must be between 1 and 14")
+        epg_days = 7
+    epg_timezone = form.get("epg_timezone", "").strip()
+    if epg_timezone:
+        try:
+            ZoneInfo(epg_timezone)
+        except Exception:
+            epg_errors.append(f"EPG : unknown timezone {epg_timezone}")
+    epg_hls = form.get("epg_hls_url", "").strip()
+    if epg_hls and not epg_hls.startswith(("http://", "https://")):
+        epg_errors.append("EPG : the HLS address must start with http:// or https://")
+    epg_channel_id = form.get("epg_channel_id", "").strip()
+    if not epg_channel_id:
+        epg_errors.append("EPG : the channel id cannot be empty")
+        epg_channel_id = "elmuth"
+    errors.extend(epg_errors)
+    cleaned["epg"] = {
+        "timezone": epg_timezone,
+        "days": epg_days,
+        "channel_id": epg_channel_id,
+        "channel_name": form.get("epg_channel_name", "").strip() or "Elmuth",
+        "hls_url": epg_hls,
+        "mark_new": form.get("epg_mark_new") == "on",
+    }
 
     return errors, cleaned
 
@@ -256,6 +295,7 @@ def settings_build(config, ffplayout_data):  # builds the values shown in the pa
         "engine_mode": config["engine"].get("engine_mode", "lite"),
         "logs_cleanup": config.get("logs", {}).get("cleanup", False),
         "logs_retention_days": config.get("logs", {}).get("retention_days", 30),
+        "epg": config.get("epg", {}),
     }
 
     if ffplayout_data:  # the values of ffplayout are the ones that count
@@ -1378,6 +1418,7 @@ def settings_register(app):
         new_config["ffplayout"]["channel_id"] = cleaned["ff_channel_id"]
         new_config["engine"].update(cleaned["engine"])
         new_config["logs"] = cleaned["logs"]
+        new_config["epg"] = cleaned["epg"]
         config_write(new_config)
         messages.append({"type": "success", "text": "Elmuth settings saved"})
         if port_changed:

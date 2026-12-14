@@ -5,6 +5,7 @@ from ffplayout import readconfig
 from media import init_db, media_agent
 from web.auth import auth_register, setup_status
 from web.dashboard import dashboard_register
+from web.epg import epg_register
 from web.graphics import graphics_routes_register
 from web.playout import playout_register
 from web.settings import settings_register
@@ -18,6 +19,7 @@ def register_web_routes(app):
     program_templates_register(app)
     graphics_routes_register(app)
     settings_register(app)
+    epg_register(app)
 
 
 def run_webserver(app):
