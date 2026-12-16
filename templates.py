@@ -5,7 +5,7 @@ import os
 import sqlite3
 
 from bcolors import console_log
-from engine import ENGINE_MODES
+from addon_loader import load
 
 TEMPLATES_PATH = "programs/templates.json"
 default_templates = {
@@ -23,6 +23,8 @@ default_templates = {
 }
 
 templates_loaded_logged = False
+
+ENGINE_MODES = load("playlist", "default").ENGINE_MODES
 
 
 def save_templates(templates):

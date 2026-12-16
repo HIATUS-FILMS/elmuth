@@ -35,6 +35,78 @@
                     {% for message in messages or [] %}
                         <p class="text-xs px-1 {% if message.type == 'error' %}text-red-400{% elif message.type == 'warning' %}text-amber-300{% else %}text-emerald-300{% endif %}">{{ message.text }}</p>
                     {% endfor %}
+                    <div class="relative flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                        {% for key, label in [('elmuth', 'Elmuth'), ('playout', 'Playout'), ('audio', 'Audio'), ('addons', 'Addons'), ('graphics', 'Graphics')] %}
+                        <label class="flex-1 text-center py-1.5 text-xs font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white">
+                            <input type="radio" name="settings_tab" value="{{ key }}" class="sr-only" {% if (settings.settings_tab if settings else 'elmuth') == key %}checked{% endif %}>{{ label }}
+                        </label>
+                        {% endfor %}
+                    </div>
+
+{% macro rows_line(field, base, index, row) %}
+                        <div data-row class="flex items-center gap-2">
+                            {% for col in field.columns %}
+                            {% if col.options %}
+                            <select name="{{ base }}__{{ index }}__{{ col.key }}" class="py-1.5 w-28 shrink-0 bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600">
+                                {% for option in col.options %}<option value="{{ option }}" {% if row[col.key] == option %}selected{% endif %}>{{ option }}</option>{% endfor %}
+                            </select>
+                            {% else %}
+                            <input name="{{ base }}__{{ index }}__{{ col.key }}" value="{{ row[col.key] or '' }}" placeholder="{{ col.placeholder }}" type="text" class="py-1.5 bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner {{ 'flex-1 min-w-0' if col.grow else 'w-40 shrink-0' }}">
+                            {% endif %}
+                            {% endfor %}
+                            <button type="button" title="Delete" onclick="this.closest('[data-row]').remove()" class="w-7 h-7 shrink-0 rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 flex items-center justify-center transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                            </button>
+                        </div>
+{% endmacro %}
+{% macro schema_field(field, prefix) %}
+                        <div class="flex flex-col gap-1 {% if field.kind in ['list', 'rows'] %}col-span-2{% endif %}">
+                            {% if field.kind != 'bool' %}<label for="{{ prefix }}{{ field.key }}" class="block text-sm font-medium text-heading">{{ field.label }}</label>{% endif %}
+                            {% if field.kind in ['number', 'integer'] %}
+                            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                                <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button>
+                                <input id="{{ prefix }}{{ field.key }}" name="{{ prefix }}{{ field.key }}" value="{{ field.value }}" type="number" min="{{ field.min if field.min is not none else '' }}" step="{{ field.step }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button>
+                            </div>
+                            {% elif field.kind == 'rows' %}
+                            {% set base = prefix ~ field.key %}
+                            <div data-rows data-next="{{ field.rows | length }}" class="flex flex-col gap-2">
+                                <input type="hidden" name="{{ base }}" value="">
+                                <div data-list class="flex flex-col gap-2">
+                                    {% for row in field.rows %}{{ rows_line(field, base, loop.index0, row) }}{% endfor %}
+                                </div>
+                                <template>{{ rows_line(field, base, '__INDEX__', {}) }}</template>
+                                <button type="button" onclick="const box = this.closest('[data-rows]'); box.querySelector('[data-list]').insertAdjacentHTML('beforeend', box.querySelector('template').innerHTML.replaceAll('__INDEX__', box.dataset.next)); box.dataset.next = Number(box.dataset.next) + 1" class="self-start px-3 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-xs text-zinc-200 cursor-pointer">+ Add a line</button>
+                            </div>
+                            {% elif field.kind == 'bool' %}
+                            <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+                                <input type="checkbox" id="{{ prefix }}{{ field.key }}" name="{{ prefix }}{{ field.key }}" {% if field.value %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">{{ field.label }}
+                            </label>
+                            {% elif field.kind == 'select' %}
+                            <select id="{{ prefix }}{{ field.key }}" name="{{ prefix }}{{ field.key }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                                {% for option in field.options %}<option value="{{ option }}" {% if option == field.value %}selected{% endif %}>{{ option }}</option>{% endfor %}
+                            </select>
+                            {% elif field.kind == 'time' %}
+                            <input id="{{ prefix }}{{ field.key }}" name="{{ prefix }}{{ field.key }}" value="{{ field.value }}" type="time" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner [color-scheme:dark]">
+                            {% elif field.kind == 'color' %}
+                            <input id="{{ prefix }}{{ field.key }}" name="{{ prefix }}{{ field.key }}" value="{{ field.value or '#000000' }}" type="color" class="h-8 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-1.5 py-1 cursor-pointer focus:outline-none focus:border-zinc-600 shadow-inner [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none [&::-webkit-color-swatch]:rounded-xl [&::-moz-color-swatch]:border-none [&::-moz-color-swatch]:rounded-xl">
+                            {% elif field.kind == 'lines' %}
+                            <textarea id="{{ prefix }}{{ field.key }}" name="{{ prefix }}{{ field.key }}" rows="3" placeholder="{{ field.placeholder }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">{{ field.value }}</textarea>
+                            {% else %}
+                            <input id="{{ prefix }}{{ field.key }}" name="{{ prefix }}{{ field.key }}" value="{{ field.value }}" placeholder="{{ field.placeholder }}" type="text" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            {% endif %}
+                            {% if field.help %}<p class="text-[10px] text-zinc-500">{{ field.help }}</p>{% endif %}
+                        </div>
+                        {% endmacro %}
+                    <style>
+                        #settings-form .tab-section { display: none; }
+                        #settings-form:has(input[name="settings_tab"][value="elmuth"]:checked) .tab-elmuth,
+                        #settings-form:has(input[name="settings_tab"][value="playout"]:checked) .tab-playout,
+                        #settings-form:has(input[name="settings_tab"][value="audio"]:checked) .tab-audio,
+                        #settings-form:has(input[name="settings_tab"][value="addons"]:checked) .tab-addons,
+                        #settings-form:has(input[name="settings_tab"][value="graphics"]:checked) .tab-graphics { display: flex; }
+                    </style>
+                    <div class="tab-section tab-elmuth flex flex-col gap-4">
                     {% include "modules/settings_update.html" %}
                     <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
                         <p class="text-sm font-medium text-heading mb-1">Elmuth</p>
@@ -63,6 +135,50 @@
                             </div>
                         </div>
                     </div>
+                    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+                        <p class="text-sm font-medium text-heading mb-1">Logs</p>
+                        <p class="text-[10px] text-zinc-500">One file per start in logs/ (DDMMYYYY_HHMM.log), and latest.log is the last one.</p>
+                        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+                            <input type="checkbox" name="logs_cleanup" {% if settings and settings.logs_cleanup %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+                            Delete old logs automatically
+                        </label>
+                        <div class="flex flex-col gap-1">
+                            <label class="block text-xs font-medium text-heading">Keep logs for (days)</label>
+                            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner"><button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button><input name="logs_retention_days" type="number" min="1" max="3650" step="1" value="{{ settings.logs_retention_days if settings else 30 }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button></div>
+                        </div>
+                    </div>
+                    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+                        <p class="text-sm font-medium text-heading mb-1">EPG and M3U</p>
+                        <p class="text-[10px] text-zinc-500">Public at /epg.xml and /playlist.m3u. Leave the timezone and the HLS address empty to detect them.</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Timezone (empty = server)</label>
+                                <select name="epg_timezone" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"><option value="" {% if not settings or not settings.epg.timezone %}selected{% endif %}>Auto (server)</option>{% for region, zones in timezone_groups(settings.epg.timezone if settings else None) %}<optgroup label="{{ region }}">{% for zone in zones %}<option value="{{ zone }}" {% if settings and settings.epg.timezone == zone %}selected{% endif %}>{{ zone }}</option>{% endfor %}</optgroup>{% endfor %}</select>
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Days in the guide</label>
+                                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner"><button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button><input name="epg_days" type="number" min="1" max="14" step="1" value="{{ settings.epg.days if settings else 7 }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button></div>
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Channel id</label>
+                                <input name="epg_channel_id" type="text" value="{{ settings.epg.channel_id if settings else 'elmuth' }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label class="block text-xs font-medium text-heading">Channel name</label>
+                                <input name="epg_channel_name" type="text" value="{{ settings.epg.channel_name if settings else 'Elmuth' }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            </div>
+                            <div class="flex flex-col gap-1 col-span-2">
+                                <label class="block text-xs font-medium text-heading">HLS address (empty = this server)</label>
+                                <input name="epg_hls_url" type="text" value="{{ settings.epg.hls_url if settings else '' }}" placeholder="https://tv.example.org/public/1/live/master.m3u8" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                            </div>
+                        </div>
+                        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+                            <input type="checkbox" name="epg_mark_new" {% if settings and settings.epg.mark_new %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+                            Mark new and repeated programmes
+                        </label>
+                    </div>
+                    </div>
+                    <div class="tab-section tab-playout flex flex-col gap-4">
                     <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
                         <p class="text-sm font-medium text-heading mb-1">Ffplayout link</p>
                         <div class="flex flex-col gap-1">
@@ -156,6 +272,46 @@
                             <p class="text-[10px] text-zinc-500">Time at which a playlist starts. Empty means ffplayout's default.</p>
                         </div>
                     </div>
+                    {% include "modules/settings_processing.html" %}
+                    {% include "modules/settings_ingest.html" %}
+                    {% include "modules/settings_outputs.html" %}
+                    </div>
+                    <div class="tab-section tab-addons flex flex-col gap-4">
+                    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+                        <p class="text-sm font-medium text-heading mb-1">Add-ons</p>
+                        <p class="text-[10px] text-zinc-500">Switch an add-on on or off. The default playlist engine is always on.</p>
+                        {% for row in settings.addon_catalog if settings %}
+                        <div class="flex items-center justify-between gap-3 rounded-xl border p-2.5 {% if row.enabled %}bg-blue-600/50 border-blue-400{% else %}bg-zinc-800/40 border-zinc-800/50{% endif %}">
+                            <div class="flex flex-col">
+                                <span class="text-xs text-zinc-200 font-medium">{{ row.name }}</span>
+                                <span class="text-[10px] text-zinc-400">{{ row.category }} · v{{ row.version }}{% if not row.usable %} · {{ row.problem or 'cannot be used' }}{% endif %}{% if row.note %} · {{ row.note }}{% endif %}</span>
+                            </div>
+                            {% if row.category == 'playlist' and row.name == 'default' %}
+                            <span class="text-[10px] text-zinc-400">always on</span>
+                            {% else %}
+                            <label class="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+                                <input type="checkbox" name="addon__enabled__{{ row.category }}__{{ row.name }}" {% if row.enabled %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">On
+                            </label>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                        <div class="flex flex-col gap-1">
+                            <p class="text-xs font-medium text-heading">Playlist engine</p>
+                            <select name="playlist_engine" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                                {% for name in settings.playlist_engines if settings %}<option value="{{ name }}" {% if name == settings.playlist_engine %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+                        <div class="flex items-center justify-between">
+                            <p class="text-sm font-medium text-heading">Install an add-on</p>
+                            <label title="Install an add-on from a .zip" class="w-7 h-7 flex items-center justify-center rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+                                <input type="file" name="addon_zip" form="addon-install-form" accept=".zip" class="sr-only" onchange="if (this.files.length) document.getElementById('addon-install-form').requestSubmit()">
+                            </label>
+                        </div>
+                        <p class="text-[10px] text-zinc-500">Pick a .zip with an addon.json at its top, it is installed switched off. An add-on runs code on your server, install only the ones you trust. Restart Elmuth after the install.</p>
+                    </div>
                     <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
                         <p class="text-sm font-medium text-heading mb-1">Engine</p>
                         <p class="text-[10px] text-zinc-500">Playlist generation. Gaps are the filler time between two programs, in seconds.</p>
@@ -167,189 +323,31 @@
                             </div>
                             <p class="text-[10px] text-zinc-500">Lite keeps the current engine. Advanced enables the new options for each template or block.</p>
                         </div>
-                        <div class="flex gap-2">
-                            <div class="flex flex-col gap-1 w-1/2">
-                                <label for="engine-filler-type"
-                                       class="block text-sm font-medium text-heading">Filler type</label>
-                                <input id="engine-filler-type"
-                                       name="engine_filler_type"
-                                       value="{{ settings.engine_filler_type if settings else '' }}"
-                                       class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"
-                                       type="text">
-                            </div>
-                            <div class="flex flex-col gap-1 w-1/2">
-                                <label for="engine-jingle-type"
-                                       class="block text-sm font-medium text-heading">Jingle / bumper type</label>
-                                <input id="engine-jingle-type"
-                                       name="engine_jingle_type"
-                                       value="{{ settings.engine_jingle_type if settings else '' }}"
-                                       class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"
-                                       type="text">
-                            </div>
-                        </div>
-                        <div class="flex flex-col gap-1">
-                            <label for="engine-stretch-families"
-                                   class="block text-sm font-medium text-heading">Stretchable filler families</label>
-                            <input id="engine-stretch-families"
-                                   name="engine_stretch_families"
-                                   value="{{ settings.engine_stretch_families if settings else '' }}"
-                                   placeholder="Still, Logo"
-                                   class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"
-                                   type="text">
-                            <p class="text-[10px] text-zinc-500">Short fixed clips that can be stretched to any length. Separate the families with commas.</p>
-                        </div>
-                        <div class="flex gap-2">
-                            <div class="flex flex-col gap-1 w-1/2">
-                                <label for="engine-recent-days"
-                                       class="block text-sm font-medium text-heading">Recent media (days)</label>
-                                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button"
-                                            onclick="this.nextElementSibling.stepDown()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        −
-                                    </button>
-                                    <input id="engine-recent-days"
-                                           name="engine_recent_days"
-                                           value="{{ settings.engine_recent_days if settings else '' }}"
-                                           type="number"
-                                           min="0"
-                                           placeholder="15"
-                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-                                    <button type="button"
-                                            onclick="this.previousElementSibling.stepUp()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        +
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="flex flex-col gap-1 w-1/2">
-                                <label for="engine-hold"
-                                       class="block text-sm font-medium text-heading">Logo hold (seconds)</label>
-                                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button"
-                                            onclick="this.nextElementSibling.stepDown()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        −
-                                    </button>
-                                    <input id="engine-hold"
-                                           name="engine_hold"
-                                           value="{{ settings.engine_hold if settings else '' }}"
-                                           type="number"
-                                           min="0"
-                                           step="0.5"
-                                           placeholder=""
-                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-                                    <button type="button"
-                                            onclick="this.previousElementSibling.stepUp()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        +
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="flex gap-2">
-                            <div class="flex flex-col gap-1 w-1/2">
-                                <label for="engine-gap-target"
-                                       class="block text-sm font-medium text-heading">Wanted gap (seconds)</label>
-                                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button"
-                                            onclick="this.nextElementSibling.stepDown()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        −
-                                    </button>
-                                    <input id="engine-gap-target"
-                                           name="engine_gap_target"
-                                           value="{{ settings.engine_gap_target if settings else '' }}"
-                                           type="number"
-                                           min="0"
-                                           step="0.5"
-                                           placeholder=""
-                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-                                    <button type="button"
-                                            onclick="this.previousElementSibling.stepUp()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        +
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="flex flex-col gap-1 w-1/2">
-                                <label for="engine-gap-max"
-                                       class="block text-sm font-medium text-heading">Longest gap (seconds)</label>
-                                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
-                                    <button type="button"
-                                            onclick="this.nextElementSibling.stepDown()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        −
-                                    </button>
-                                    <input id="engine-gap-max"
-                                           name="engine_gap_max"
-                                           value="{{ settings.engine_gap_max if settings else '' }}"
-                                           type="number"
-                                           min="0"
-                                           step="0.5"
-                                           placeholder=""
-                                           class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
-                                    <button type="button"
-                                            onclick="this.previousElementSibling.stepUp()"
-                                            class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">
-                                        +
-                                    </button>
-                                </div>
-                            </div>
+                                                <div class="grid grid-cols-2 gap-2">
+                            {% for field in settings.engine_fields if settings %}{{ schema_field(field, 'engine_') }}{% endfor %}
                         </div>
                     </div>
+                    {% for card in settings.addon_cards if settings %}
                     <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
-                        <p class="text-sm font-medium text-heading mb-1">Logs</p>
-                        <p class="text-[10px] text-zinc-500">One file per start in logs/ (DDMMYYYY_HHMM.log), and latest.log is the last one.</p>
-                        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
-                            <input type="checkbox" name="logs_cleanup" {% if settings and settings.logs_cleanup %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
-                            Delete old logs automatically
-                        </label>
-                        <div class="flex flex-col gap-1">
-                            <label class="block text-xs font-medium text-heading">Keep logs for (days)</label>
-                            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner"><button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button><input name="logs_retention_days" type="number" min="1" max="3650" step="1" value="{{ settings.logs_retention_days if settings else 30 }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button></div>
-                        </div>
-                    </div>
-                    <div class="bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
-                        <p class="text-sm font-medium text-heading mb-1">EPG and M3U</p>
-                        <p class="text-[10px] text-zinc-500">Public at /epg.xml and /playlist.m3u. Leave the timezone and the HLS address empty to detect them.</p>
+                        <p class="text-sm font-medium text-heading mb-1">Add-on : {{ card.name }}</p>
                         <div class="grid grid-cols-2 gap-2">
-                            <div class="flex flex-col gap-1">
-                                <label class="block text-xs font-medium text-heading">Timezone (empty = server)</label>
-                                <select name="epg_timezone" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner"><option value="" {% if not settings or not settings.epg.timezone %}selected{% endif %}>Auto (server)</option>{% for region, zones in timezone_groups(settings.epg.timezone if settings else None) %}<optgroup label="{{ region }}">{% for zone in zones %}<option value="{{ zone }}" {% if settings and settings.epg.timezone == zone %}selected{% endif %}>{{ zone }}</option>{% endfor %}</optgroup>{% endfor %}</select>
-                            </div>
-                            <div class="flex flex-col gap-1">
-                                <label class="block text-xs font-medium text-heading">Days in the guide</label>
-                                <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner"><button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button><input name="epg_days" type="number" min="1" max="14" step="1" value="{{ settings.epg.days if settings else 7 }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"><button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2.5 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button></div>
-                            </div>
-                            <div class="flex flex-col gap-1">
-                                <label class="block text-xs font-medium text-heading">Channel id</label>
-                                <input name="epg_channel_id" type="text" value="{{ settings.epg.channel_id if settings else 'elmuth' }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
-                            </div>
-                            <div class="flex flex-col gap-1">
-                                <label class="block text-xs font-medium text-heading">Channel name</label>
-                                <input name="epg_channel_name" type="text" value="{{ settings.epg.channel_name if settings else 'Elmuth' }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
-                            </div>
-                            <div class="flex flex-col gap-1 col-span-2">
-                                <label class="block text-xs font-medium text-heading">HLS address (empty = this server)</label>
-                                <input name="epg_hls_url" type="text" value="{{ settings.epg.hls_url if settings else '' }}" placeholder="https://tv.example.org/public/1/live/master.m3u8" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
-                            </div>
+                            {% for field in card.fields %}{{ schema_field(field, card.prefix) }}{% endfor %}
                         </div>
-                        <label class="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
-                            <input type="checkbox" name="epg_mark_new" {% if settings and settings.epg.mark_new %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
-                            Mark new and repeated programmes
-                        </label>
                     </div>
+                    {% endfor %}
+                    </div>
+                    <div class="tab-section tab-audio flex flex-col gap-4">
                     {% include "modules/settings_audio.html" %}
+                    </div>
+                    <div class="tab-section tab-graphics flex flex-col gap-4">
                     {% include "modules/settings_graphics.html" %}
-                    {% include "modules/settings_processing.html" %}
-                    {% include "modules/settings_ingest.html" %}
-                    {% include "modules/settings_outputs.html" %}
+                    </div>
                     <button type="submit"
                             class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">
                         <span>Save</span>
                     </button>
                 </form>
+                <form id="addon-install-form" action="/settings/addons/install" method="post" enctype="multipart/form-data" class="hidden"></form>
             </section>
             <section class="col-span-3 bg-zinc-900/15 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-4 h-full min-h-0 cursor-not-allowed">
             </section>

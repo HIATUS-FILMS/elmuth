@@ -1,0 +1,62 @@
+{
+    "name": "default",
+    "category": "playlist",
+    "version": "1.0.0",
+    "api": 1,
+    "entry": "engine.py",
+    "settings": [
+        {
+            "key": "filler_type",
+            "label": "Filler type",
+            "kind": "text",
+            "required": true
+        },
+        {
+            "key": "jingle_type",
+            "label": "Jingle / bumper type",
+            "kind": "text",
+            "required": true
+        },
+        {
+            "key": "stretch_families",
+            "label": "Stretchable filler families",
+            "kind": "list",
+            "placeholder": "Still, Logo",
+            "help": "Short fixed clips that can be stretched to any length. Separate the families with commas."
+        },
+        {
+            "key": "recent_days",
+            "label": "Recent media (days)",
+            "kind": "integer",
+            "min": 0
+        },
+        {
+            "key": "hold",
+            "label": "Logo hold (seconds)",
+            "kind": "number",
+            "min": 0,
+            "step": 0.5
+        },
+        {
+            "key": "gap_target",
+            "label": "Wanted gap (seconds)",
+            "kind": "number",
+            "min": 0,
+            "step": 0.5
+        },
+        {
+            "key": "gap_max",
+            "label": "Longest gap (seconds)",
+            "kind": "number",
+            "min": 0,
+            "step": 0.5
+        }
+    ],
+    "rules": [
+        {
+            "first": "gap_max",
+            "second": "gap_target",
+            "message": "Longest gap can't be shorter than the wanted gap"
+        }
+    ]
+}

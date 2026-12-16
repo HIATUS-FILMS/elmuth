@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% block content %}
+{% set panel = "bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col h-full min-h-0" %}
+{% set card = "bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3" %}
+{% set heading = "text-xs font-semibold text-zinc-400 uppercase tracking-wider" %}
+{% set square = "w-7 h-7 flex items-center justify-center rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white transition cursor-pointer" %}
+<div id="prog-editor" class="text-zinc-100 h-full flex flex-col font-sans">
+    {% include "modules/navbar.html" %}
+    <div class="gap-1 p-1 flex mb-1">
+        {% for id, label, color in [('time', 'Time', 'text-red-500 drop-shadow-red-500/50'), ('playlist-remaining', 'Remaining time (Playlist)', 'text-emerald-500 drop-shadow-emerald-500/50')] %}
+        <div class="w-1/2 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-3 py-4 flex flex-col justify-center">
+            <p class="{{ heading }} mb-3">{{ label }}</p>
+            <div class="bg-black rounded-2xl flex-1 w-full justify-center px-1 py-1">
+                <p id="{{ id }}" style="font-family: 'Bitcount Single', sans-serif" class="text-center text-[26px] drop-shadow-xl {{ color }}">00:00:00:00</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <form hx-post="/graphics/program/save" hx-encoding="multipart/form-data" hx-target="#prog-editor" hx-select="#prog-editor" hx-swap="outerHTML show:none"
+          class="grid grid-cols-12 gap-4 p-1 flex-1 min-h-0 [color-scheme:dark]">
+        <input type="hidden" name="date" value="{{ date }}">
+        <input type="hidden" name="opened" value="{{ opened }}">
+        <section class="col-span-3 {{ panel }}">
+            <div class="flex items-center gap-1.5 mb-3">
+            <div class="grid grid-cols-3 gap-1 p-1 flex-1 bg-zinc-950 border border-zinc-800 rounded-xl text-center text-xs font-medium">
+                <a href="/graphics?tab=comps" class="py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Compositions</a>
+                <a href="/graphics?tab=assets" class="py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Assets</a>
+                <span class="py-1.5 rounded-lg bg-zinc-800 text-white">Program</span>
+            </div>
+            <button type="button" disabled title="Available on Compositions"
+                    class="w-8 h-8 rounded-lg bg-zinc-900/40 border border-zinc-800/70 text-zinc-600 flex items-center justify-center shrink-0 cursor-not-allowed opacity-50">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+            </button>
+            </div>
+            <input type="date" value="{{ date }}" onchange="window.location = '/graphics/program?date=' + this.value"
+                   class="mb-2 text-xs [color-scheme:dark] py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-zinc-300">
+            <div class="flex p-1 mb-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs">
+                {% for value, label in [('day', 'Day'), ('days', 'Days'), ('week', 'Week')] %}
+                <label class="flex-1 text-center py-1.5 font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="range_mode" value="{{ value }}" class="opacity-0 w-0 h-0 overflow-hidden" {% if store.look.mode == value %}checked{% endif %} onchange="this.form.requestSubmit()">{{ label }}</label>
+                {% endfor %}
+            </div>
+            {% if store.look.mode == 'days' %}
+            <label class="flex items-center justify-between mb-2 text-xs text-zinc-400">Number of days
+                <select name="days" onchange="this.form.requestSubmit()" class="py-1 bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-zinc-300">{% for n in range(2, 8) %}<option value="{{ n }}" {% if n == store.look.days %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+            </label>
+            {% endif %}
+            <div class="space-y-2 overflow-y-auto [overflow-anchor:none] flex-1 text-xs">
+                {% for day in days %}
+                <a href="/graphics/program?date={{ day }}" class="block p-3 rounded-xl border transition {% if day == date %}bg-blue-600/50 border-blue-400{% elif day in range_dates %}bg-zinc-800/40 border-blue-400/40{% else %}bg-zinc-800/40 border-zinc-800/50 hover:border-zinc-700{% endif %}">
+                    <p class="font-medium text-zinc-200 capitalize">{{ day_label(day) }}</p>
+                    <p class="text-[10px] text-zinc-500">{{ day }}</p>
+                </a>
+                {% endfor %}
+            </div>
+        </section>
+        <section class="col-span-6 {{ panel }}">
+            <div class="flex items-center justify-between mb-3">
+                <p class="{{ heading }}">{{ day_label(date) }}</p>
+                <div class="flex items-center gap-1">
+                    <button type="submit" title="Save" class="{{ square }}">
+                        <svg class="w-3.5 h-3.5"
+                             xmlns="http://www.w3.org/2000/svg"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="2"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                            <polyline points="17 21 17 13 7 13 7 21" />
+                            <polyline points="7 3 7 8 15 8" />
+                        </svg>
+                    </button>
+                    <a href="/graphics/program/preview.png?date={{ date }}&download=1" title="Download PNG" class="{{ square }}">
+                        <svg class="fill-current w-3.5 h-3.5"
+                             xmlns="http://www.w3.org/2000/svg"
+                             viewBox="0 0 24 24">
+                            <path d="M0 0h24v24H0z" fill="none" />
+                            <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 17c0 .93 0 1.395.102 1.777a3 3 0 0 0 2.121 2.121C5.605 21 6.07 21 7 21h10c.93 0 1.395 0 1.776-.102a3 3 0 0 0 2.122-2.121C21 18.395 21 17.93 21 17m-4.5-5.5S13.186 16 12 16s-4.5-4.5-4.5-4.5M12 15V3" />
+                        </svg>
+                    </a>
+                </div>
+            </div>
+            <div class="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none]">
+                <img src="/graphics/program/preview.png?date={{ date }}&v={{ stamp }}" alt="Programme of {{ date }}" class="mx-auto max-w-full rounded-lg">
+            </div>
+        </section>
+        <section class="col-span-3 {{ panel }}">
+            <p class="{{ heading }} mb-3">Inspector</p>
+            <div class="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none] flex flex-col gap-3 text-xs">
+                <div class="{{ card }}">
+                    <div class="flex items-center justify-between">
+                        <p class="font-medium">Style</p>
+                        <button type="button"
+                                hx-post="/graphics/program/style/reset"
+                                hx-vals='{"date": "{{ date }}"}'
+                                hx-target="#prog-editor"
+                                hx-select="#prog-editor"
+                                hx-swap="outerHTML show:none"
+                                class="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-[11px] text-zinc-300 cursor-pointer">
+                            Reset
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <select id="preset_select" class="flex-1 min-w-0 py-1.5 bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600">
+                            <option value="">Presets...</option>
+                            {% for name in presets.keys() %}
+                            <option value="{{ name }}">{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button"
+                                onclick="const p = document.getElementById('preset_select').value; if (p) htmx.ajax('POST', '/graphics/program/style/preset/apply', {target: '#prog-editor', select: '#prog-editor', swap: 'outerHTML show:none', values: {date: '{{ date }}', preset_name: p}})"
+                                class="px-2.5 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-zinc-200 cursor-pointer">
+                            Load
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <input type="text" id="new_preset_name" placeholder="New preset name..."
+                               class="flex-1 min-w-0 py-1.5 bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600">
+                        <button type="button"
+                                onclick="const n = document.getElementById('new_preset_name').value.trim(); if (n) { const form = this.closest('form'); const data = Object.fromEntries(new FormData(form).entries()); data.preset_name = n; htmx.ajax('POST', '/graphics/program/style/preset/save', {target: '#prog-editor', select: '#prog-editor', swap: 'outerHTML show:none', values: data}); }"
+                                class="px-2.5 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-zinc-200 cursor-pointer">
+                            Save
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        {% for name, color in store.style.items() %}
+                        <label class="block text-sm font-medium text-heading"><span class="block mb-1 capitalize">{{ name }} color</span>
+                            <input type="color" name="color_{{ name }}" value="{{ color }}"
+                                   class="h-8 w-full overflow-hidden bg-zinc-950 border border-zinc-800 rounded-xl p-0 cursor-pointer focus:outline-none focus:border-zinc-600 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-none [&::-webkit-color-swatch]:rounded-none [&::-moz-color-swatch]:border-none [&::-moz-color-swatch]:p-0 [&::-moz-color-swatch]:rounded-none">
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <label class="block text-sm font-medium text-heading"><span class="block mb-1">Font</span>
+                        <select name="font" onchange="this.form.requestSubmit()" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600">
+                            <option value="">Default</option>
+                            {% for name in fonts %}<option value="{{ name }}" {% if name == store.font %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div class="{{ card }}">
+                    <div class="flex items-center justify-between">
+                        <p class="font-medium">Logo</p>
+                        <label title="Add a logo" class="{{ square }}">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                            <input type="file" name="new_logo" accept="image/*" class="sr-only" onchange="this.form.requestSubmit()">
+                        </label>
+                    </div>
+
+                    {% for value in ['bug'] + logos + [''] %}
+                    <div class="flex items-center gap-1">
+                    <label class="flex-1 min-w-0 p-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer bg-zinc-800/40 border-zinc-800/50 has-[:checked]:bg-blue-600/50 has-[:checked]:border-blue-400">
+                        <input type="radio" name="logo" value="{{ value }}" class="sr-only" {% if value == store.logo %}checked{% endif %} onchange="this.form.requestSubmit()">
+                        <span class="truncate">{{ 'Channel bug' if value == 'bug' else value or 'No logo' }}</span>
+                        {% if value %}<img src="/graphics/program/logo?name={{ value | urlencode }}" alt="" class="h-6 max-w-16 object-contain">{% endif %}
+                    </label>
+                    {% if value in logos %}
+                    <button type="button" title="Delete"
+                            hx-post="/graphics/program/logo/delete"
+                            hx-vals='{{ {"logo_name": value} | tojson }}'
+                            hx-target="#prog-editor"
+                            hx-select="#prog-editor"
+                            hx-swap="outerHTML show:none"
+                            hx-confirm="Delete this logo?"
+                            class="w-7 h-7 shrink-0 rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 flex items-center justify-center transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    </button>
+                    {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="{{ card }}">
+                    <p class="font-medium">Layout</p>
+                    {% if range_dates | length > 1 %}
+                    <div class="flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                        {% for value, label in [('grid', 'Time grid'), ('cards', 'Cards')] %}
+                        <label class="flex-1 text-center py-1.5 font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="layout" value="{{ value }}" class="opacity-0 w-0 h-0 overflow-hidden" {% if store.look.layout == value %}checked{% endif %} onchange="this.form.requestSubmit()">{{ label }}</label>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-[11px] font-medium text-heading">Corner radius</label>
+                            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                                <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                                <input type="number" name="radius" min="0" max="38" step="1" value="{{ store.look.radius }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                            </div>
+                        </div>
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-[11px] font-medium text-heading">Space between lines</label>
+                            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                                <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                                <input type="number" name="gap" min="0" max="40" step="1" value="{{ store.look.gap }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                            </div>
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer"><input type="checkbox" name="show_end" {% if store.look.show_end %}checked{% endif %} class="w-3 h-3 rounded">Show end time</label>
+                    <label class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer"><input type="checkbox" name="show_tags" {% if store.look.show_tags %}checked{% endif %} class="w-3 h-3 rounded">Show tags</label>
+                </div>
+                {% set field = "py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600" %}
+                {% set seg = "flex-1 text-center py-1.5 font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white" %}
+                {% set swap = 'hx-target="#prog-editor" hx-select="#prog-editor" hx-swap="outerHTML show:none"' %}
+                <div class="{{ card }}">
+                    <div class="flex items-center justify-between">
+                        <p class="font-medium">Publishing</p>
+                        <button type="button" title="Add a schedule" hx-post="/graphics/program/schedule/add" hx-target="#prog-editor" hx-select="#prog-editor" hx-swap="outerHTML show:none" class="{{ square }}">
+                            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+                        </button>
+                    </div>
+                    {% if not endpoints %}
+                    <p class="text-[11px] text-amber-400">Switch on the webhooks addon and add an endpoint in Settings, Addons, to send the picture to Discord.</p>
+                    {% endif %}
+                    {% for s in schedules %}
+                    {% set k = loop.index0 %}
+                    <details class="rounded-xl border bg-zinc-800/40 border-zinc-800/50" {% if s.id == opened %}open{% endif %} ontoggle="if (this.open) this.closest('form').elements.opened.value = '{{ s.id }}'">
+                        <summary class="p-2.5 cursor-pointer flex items-center justify-between gap-2">
+                            <span class="min-w-0"><span class="block truncate text-zinc-200 font-medium">{{ s.name }}</span><span class="block truncate text-[10px] text-zinc-500">{{ describe(s) }}</span></span>
+                            <span class="shrink-0 text-[10px] {{ 'text-emerald-400' if s.enabled else 'text-zinc-500' }}">{{ 'ON' if s.enabled else 'OFF' }}</span>
+                        </summary>
+                        <div class="p-2.5 pt-0 flex flex-col gap-2.5">
+                            <input type="hidden" name="s{{ k }}_id" value="{{ s.id }}">
+                            <input name="s{{ k }}_name" value="{{ s.name }}" placeholder="Name" class="{{ field }}">
+                            <label class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer"><input type="checkbox" name="s{{ k }}_enabled" {% if s.enabled %}checked{% endif %} class="w-3 h-3 rounded">Enabled</label>
+                            <div>
+                                <p class="mb-1 text-[11px] font-medium text-heading">Send on</p>
+                                <div class="flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl mb-1.5">
+                                    {% for day in range(7) %}
+                                    <label class="{{ seg }} text-[10px]"><input type="checkbox" name="s{{ k }}_days" value="{{ day }}" class="opacity-0 w-0 h-0 overflow-hidden" {% if day in s.days %}checked{% endif %}>{{ day_names[day][:2] }}</label>
+                                    {% endfor %}
+                                </div>
+                                <input type="time" name="s{{ k }}_time" value="{{ s.time }}" class="{{ field }}">
+                            </div>
+                            <div>
+                                <p class="mb-1 text-[11px] font-medium text-heading">Which days</p>
+                                <div class="flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl mb-1.5">
+                                    {% for value, label in [('after', 'In N days'), ('next', 'Next weekday')] %}
+                                    <label class="{{ seg }}"><input type="radio" name="s{{ k }}_start_kind" value="{{ value }}" class="opacity-0 w-0 h-0 overflow-hidden" {% if s.start_kind == value %}checked{% endif %} onchange="this.closest('details').querySelectorAll('[data-group=start]').forEach(e => e.hidden = e.dataset.show !== this.value)">{{ label }}</label>
+                                    {% endfor %}
+                                </div>
+                                <div data-group="start" data-show="after" {% if s.start_kind != 'after' %}hidden{% endif %} class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                                    <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+                                    <input type="number" name="s{{ k }}_after" min="0" max="30" step="1" value="{{ s.after }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+                                </div>
+                                <select data-group="start" data-show="next" name="s{{ k }}_weekday" {% if s.start_kind != 'next' %}hidden{% endif %} class="{{ field }}">
+                                    {% for day in range(7) %}<option value="{{ day }}" {% if day == s.weekday %}selected{% endif %}>{{ day_names[day] }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <p class="mb-1 text-[11px] font-medium text-heading">How many</p>
+                                <div class="flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl mb-1.5">
+                                    {% for value, label in [('day', 'Day'), ('days', 'Days'), ('week', 'Week')] %}
+                                    <label class="{{ seg }}"><input type="radio" name="s{{ k }}_mode" value="{{ value }}" class="opacity-0 w-0 h-0 overflow-hidden" {% if s.mode == value %}checked{% endif %} onchange="this.closest('details').querySelectorAll('[data-group=mode]').forEach(e => e.hidden = e.dataset.show !== this.value)">{{ label }}</label>
+                                    {% endfor %}
+                                </div>
+                                <select data-group="mode" data-show="days" name="s{{ k }}_count" {% if s.mode != 'days' %}hidden{% endif %} class="{{ field }}">
+                                    {% for n in range(2, 8) %}<option value="{{ n }}" {% if n == s.count %}selected{% endif %}>{{ n }} days</option>{% endfor %}
+                                </select>
+                            </div>
+                            <label class="block text-[11px] font-medium text-heading"><span class="block mb-1">Webhook</span>
+                                <select name="s{{ k }}_endpoint" class="{{ field }}">
+                                    <option value="">Choose...</option>
+                                    {% for name in endpoints %}<option value="{{ name }}" {% if name == s.endpoint %}selected{% endif %}>{{ name }}</option>{% endfor %}
+                                </select>
+                            </label>
+                            <label class="block text-[11px] font-medium text-heading"><span class="block mb-1">Message ({from} and {to} are replaced by the dates)</span>
+                                <input name="s{{ k }}_message" value="{{ s.message }}" placeholder="Program for {from}" class="{{ field }}">
+                            </label>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" hx-post="/graphics/program/schedule/send" hx-vals='{{ {"schedule_id": s.id} | tojson }}' hx-target="#prog-editor" hx-select="#prog-editor" hx-swap="outerHTML show:none" hx-confirm="Send it now to the webhook?" class="flex-1 border border-zinc-800/80 hover:bg-zinc-700 text-xs font-medium py-1.5 rounded-lg cursor-pointer">Send now</button>
+                                <button type="button" title="Delete" hx-post="/graphics/program/schedule/delete" hx-vals='{{ {"schedule_id": s.id} | tojson }}' hx-target="#prog-editor" hx-select="#prog-editor" hx-swap="outerHTML show:none" hx-confirm="Delete this schedule?" class="w-7 h-7 shrink-0 rounded-lg bg-red-950/60 border border-red-900/50 hover:bg-red-900 text-red-400 flex items-center justify-center transition cursor-pointer">
+                                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </details>
+                    {% else %}
+                    <p class="text-[11px] text-zinc-500">No schedule yet. Add one with the + button.</p>
+                    {% endfor %}
+                </div>
+                {% if families %}
+                <div class="{{ card }}">
+                    <p class="font-medium">Group by family</p>
+                    {% for family in families %}
+                    <input type="hidden" name="present" value="{{ family }}">
+                    <label class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer"><input type="checkbox" name="group" value="{{ family }}" {% if family in store.group %}checked{% endif %} class="w-3 h-3 rounded">{{ family }}</label>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if types %}
+                <div class="{{ card }}">
+                    <p class="font-medium">Group by type</p>
+                    {% for type in types %}
+                    <input type="hidden" name="present_type" value="{{ type }}">
+                    <label class="flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer"><input type="checkbox" name="group_type" value="{{ type }}" {% if type in store.group_types %}checked{% endif %} class="w-3 h-3 rounded">{{ type }}</label>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                <p class="{{ heading }}">Lines - {{ rows | length }}</p>
+                {% for row in rows %}
+                {% set i = loop.index0 %}
+                <div class="{{ card }}">
+                    <input type="hidden" name="key_{{ i }}" value="{{ row.key }}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] text-zinc-500">{{ row.time }}</span>
+                        <label class="flex items-center gap-1 text-[10px] text-zinc-400 cursor-pointer">Visible<input type="checkbox" name="shown_{{ i }}" {% if row.shown %}checked{% endif %} class="w-3 h-3 rounded"></label>
+                    </div>
+                    <input name="title_{{ i }}" value="{{ row.title }}" class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-zinc-300 focus:outline-none focus:border-zinc-600">
+                    <div class="flex p-1 bg-zinc-950 border border-zinc-800 rounded-xl">
+                        {% for value, label in [('', 'None'), ('new', 'New'), ('rerun', 'Rerun'), ('live', 'Live')] %}
+                        <label class="flex-1 text-center py-1.5 font-medium rounded-lg cursor-pointer transition text-zinc-500 hover:text-zinc-300 has-[:checked]:bg-zinc-800 has-[:checked]:text-white"><input type="radio" name="tag_{{ i }}" value="{{ value }}" class="opacity-0 w-0 h-0 overflow-hidden" {% if row.tag == value %}checked{% endif %}>{{ label }}</label>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% else %}
+                <p class="text-zinc-500">No playlist for this day, pick another date</p>
+                {% endfor %}
+            </div>
+            <button type="submit" class="mt-3 border border-zinc-800/80 hover:bg-zinc-700 text-xs font-medium py-2 rounded-lg cursor-pointer">Apply</button>
+        </section>
+    </form>
+</div>
+{% endblock %}

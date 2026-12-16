@@ -2,6 +2,7 @@
 settings/
 databases/
 programs/
+addons/*/*/data/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

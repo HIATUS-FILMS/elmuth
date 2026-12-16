@@ -17,7 +17,8 @@ from flask import (
 from markupsafe import escape
 
 from bcolors import console_log
-from engine import generate_playlist, load_medias, resolve_engine_mode
+import addon_loader
+from media import load_medias
 from ffplayout import ffheaders, readaddress, readconfig, readid
 from planifier import get_distinct_values
 from templates import (
@@ -61,7 +62,7 @@ def templates_context(template_key):  # everything the editor and the inspector 
         "data": data,
         "current_key": template_key,
         "global_engine": global_engine_mode(),
-        "template_engine": resolve_engine_mode(global_engine_mode(), data)[0],
+        "template_engine": addon_loader.load_selected("playlist").resolve_engine_mode(global_engine_mode(), data)[0],
         "last_end": last_end,
         "next_time": next_time,
         "is_full": is_full,
@@ -260,7 +261,7 @@ def program_templates_routes_templates_options(app):
             return make_response(
                 '<div id="template-check" class="text-[10px] text-amber-400">Select a template in the list first.</div>'
             )
-        result = generate_playlist(
+        result = addon_loader.load_selected("playlist").generate_playlist(
             template, check_date, load_medias(), readconfig().get("engine", {})
         )
         total_seconds = sum(
@@ -291,7 +292,7 @@ def program_templates_routes_templates_options(app):
         medias = load_medias()
 
         t0 = time.perf_counter()
-        result = generate_playlist(
+        result = addon_loader.load_selected("playlist").generate_playlist(
             template, target_date, medias, readconfig().get("engine", {})
         )
         gen_ms = (time.perf_counter() - t0) * 1000

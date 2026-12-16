@@ -17,7 +17,8 @@ import requests
 from cryptography.fernet import Fernet
 from flask import redirect, render_template, request, session
 
-import engine
+import addon_loader
+import addon_settings
 import ffplayout
 from audio_settings import audio_apply, audio_read_form
 from bcolors import console_log
@@ -48,10 +49,13 @@ def config_load():  # loads config.json with every default value, even the ones 
         "day_start"
     ] = ""  # local copy of the day start of ffplayout
     config_defaults["engine"] = {
-        **engine.default_config,
+        **addon_loader.load_selected("playlist").default_config,
         **default_config.get("engine", {}),
     }
     config_defaults["logs"] = {"cleanup": False, "retention_days": 30}
+    config_defaults["addons"] = {"playlist": addon_loader.DEFAULT_ADDON}
+    config_defaults["addon_settings"] = {}
+    config_defaults["addons_enabled"] = {}
     config_defaults["epg"] = {
         "timezone": "",
         "days": 7,
@@ -108,6 +112,14 @@ def to_number(
     return number
 
 
+SETTINGS_TABS = ("elmuth", "playout", "audio", "addons", "graphics")
+
+
+def current_tab():  # the tab to show : the one of the form after a save, else the one in the address
+    tab = request.form.get("settings_tab") or request.args.get("tab") or "elmuth"
+    return tab if tab in SETTINGS_TABS else "elmuth"
+
+
 def settings_validate(form):  # checks the form, returns the errors and the clean values
     errors = []
     cleaned = {}
@@ -147,43 +159,39 @@ def settings_validate(form):  # checks the form, returns the errors and the clea
         int(ff_overlay_preset) if ff_overlay_preset != "" else None
     )
 
-    engine_values = {}
-    for engine_key in ["filler_type", "jingle_type"]:
-        engine_text = form.get(f"engine_{engine_key}", "").strip()
-        if engine_text == "":
-            errors.append(f"Engine {engine_key.replace('_', ' ')} can't be empty")
-        engine_values[engine_key] = engine_text
-
-    stretch_families = [
-        family.strip()
-        for family in form.get("engine_stretch_families", "").split(",")
-        if family.strip()
+    addons_enabled = {}
+    for row in addon_loader.catalog():
+        addons_enabled[f"{row['category']}/{row['name']}"] = (
+            form.get(f"addon__enabled__{row['category']}__{row['name']}") == "on"
+        )
+    addons_enabled[f"playlist/{addon_loader.DEFAULT_ADDON}"] = True
+    cleaned["addons_enabled"] = addons_enabled
+    playlist_choices = [
+        row["name"]
+        for row in addon_loader.catalog()
+        if row["category"] == "playlist" and row["usable"] and addons_enabled.get(f"playlist/{row['name']}")
     ]
-    engine_values["stretch_families"] = stretch_families
+    playlist_engine = form.get("playlist_engine", addon_loader.DEFAULT_ADDON)
+    if playlist_engine not in playlist_choices:
+        errors.append(f"Playlist engine : {playlist_engine} is not available")
+        playlist_engine = addon_loader.DEFAULT_ADDON
+    cleaned["addons"] = {"playlist": playlist_engine}
+
+    engine_fields, engine_rules = addon_loader.settings_of("playlist", playlist_engine)
+    engine_values, engine_errors = addon_settings.read_fields(engine_fields, engine_rules, form)
+    errors.extend(engine_errors)
     engine_mode = form.get("engine_mode", "lite")
     engine_values["engine_mode"] = engine_mode if engine_mode in ("lite", "advanced") else "lite"
-
-    recent_days = to_number(form.get("engine_recent_days", ""))
-    if recent_days is None:
-        errors.append("Recent media must be a number of days")
-    engine_values["recent_days"] = int(recent_days) if recent_days is not None else None
-
-    for engine_key, engine_label in [
-        ("hold", "Logo hold"),
-        ("gap_target", "Wanted gap"),
-        ("gap_max", "Longest gap"),
-    ]:
-        engine_number = to_number(form.get(f"engine_{engine_key}", ""))
-        if engine_number is None:
-            errors.append(f"{engine_label} must be a number of seconds")
-        engine_values[engine_key] = engine_number
-    if (
-        engine_values["gap_target"] is not None
-        and engine_values["gap_max"] is not None
-        and engine_values["gap_max"] < engine_values["gap_target"]
-    ):
-        errors.append("Longest gap can't be shorter than the wanted gap")
     cleaned["engine"] = engine_values
+    addon_values = {}
+    for category, name in [(row["category"], row["name"]) for row in addon_loader.catalog() if row["category"] != "playlist" and row["usable"] and addons_enabled.get(f"{row['category']}/{row['name']}")]:
+        fields, rules = addon_loader.settings_of(category, name)
+        if fields and not any(f"addon__{category}__{name}__{field['key']}" in form for field in fields):
+            continue  # the card was not on the page yet, the addon was just switched on
+        values, addon_errors = addon_settings.read_fields(fields, rules, form, prefix=f"addon__{category}__{name}__")
+        errors.extend(addon_errors)
+        addon_values[f"{category}/{name}"] = values
+    cleaned["addon_settings"] = addon_values
     try:
         logs_days = int(form.get("logs_retention_days", "30") or 30)
     except ValueError:
@@ -285,17 +293,31 @@ def settings_build(config, ffplayout_data):  # builds the values shown in the pa
         "ff_overlay_preset": None,
         "ff_storage": "",
         "presets": [],
-        "engine_filler_type": config["engine"]["filler_type"],
-        "engine_jingle_type": config["engine"]["jingle_type"],
-        "engine_stretch_families": ", ".join(config["engine"]["stretch_families"]),
-        "engine_recent_days": config["engine"]["recent_days"],
-        "engine_hold": config["engine"]["hold"],
-        "engine_gap_target": config["engine"]["gap_target"],
-        "engine_gap_max": config["engine"]["gap_max"],
+        "engine_fields": addon_settings.to_view(
+            addon_loader.settings_of("playlist", addon_loader.selected("playlist"))[0],
+            config["engine"],
+        ),
+        "addon_cards": [
+            {
+                "name": name,
+                "prefix": f"addon__{category}__{name}__",
+                "fields": addon_settings.to_view(
+                    addon_loader.settings_of(category, name)[0],
+                    config.get("addon_settings", {}).get(f"{category}/{name}", {}),
+                ),
+            }
+            for category in addon_loader.API_VERSIONS
+            if category != "playlist"
+            for name in addon_loader.discover(category)
+        ],
         "engine_mode": config["engine"].get("engine_mode", "lite"),
         "logs_cleanup": config.get("logs", {}).get("cleanup", False),
         "logs_retention_days": config.get("logs", {}).get("retention_days", 30),
         "epg": config.get("epg", {}),
+        "playlist_engines": addon_loader.discover("playlist"),
+        "addon_catalog": addon_loader.catalog(),
+        "settings_tab": current_tab(),
+        "playlist_engine": addon_loader.selected("playlist"),
     }
 
     if ffplayout_data:  # the values of ffplayout are the ones that count
@@ -388,17 +410,20 @@ def ffplayout_write(
 
 ELMUTH_VERSION = "26.1"
 GITHUB_REPO = "HIATUS-FILMS/elmuth"
-UPDATE_STATE_FILE = "programs/update_state.json"
 UPDATE_CHECK_SECONDS = 24 * 3600
 UPDATE_CHECKER = {"started": False}
+UPDATE_STATE_FILE = "settings/update/update_state.json"
+OLD_UPDATE_STATE_FILE = "programs/update_state.json"  # where it was before
 
 
 def parse_version(text):  # "v26.1" gives (26, 1), a text without numbers gives (0,)
     numbers = re.findall(r"\d+", text or "")
     return tuple(int(number) for number in numbers) if numbers else (0,)
 
-
 def read_update_state():
+    if not os.path.exists(UPDATE_STATE_FILE) and os.path.exists(OLD_UPDATE_STATE_FILE):
+        os.makedirs(os.path.dirname(UPDATE_STATE_FILE), exist_ok=True)
+        os.replace(OLD_UPDATE_STATE_FILE, UPDATE_STATE_FILE)
     if not os.path.exists(UPDATE_STATE_FILE):
         return {}
     with open(UPDATE_STATE_FILE, "r", encoding="utf-8") as state_file:
@@ -406,7 +431,7 @@ def read_update_state():
 
 
 def write_update_state(state):
-    os.makedirs("programs", exist_ok=True)
+    os.makedirs(os.path.dirname(UPDATE_STATE_FILE), exist_ok=True)
     with open(UPDATE_STATE_FILE, "w", encoding="utf-8") as state_file:
         json.dump(state, state_file, indent=4, ensure_ascii=False)
 
@@ -1419,6 +1444,9 @@ def settings_register(app):
         new_config["engine"].update(cleaned["engine"])
         new_config["logs"] = cleaned["logs"]
         new_config["epg"] = cleaned["epg"]
+        new_config["addons"] = cleaned["addons"]
+        new_config["addon_settings"] = {**new_config.get("addon_settings", {}), **cleaned["addon_settings"]}
+        new_config["addons_enabled"] = cleaned["addons_enabled"]
         config_write(new_config)
         messages.append({"type": "success", "text": "Elmuth settings saved"})
         if port_changed:
@@ -1537,4 +1565,5 @@ def settings_register(app):
                 config_write(new_config)
 
         session["settings_messages"] = messages
-        return redirect("/settings")
+        tab = request.form.get("settings_tab", "elmuth")
+        return redirect(f"/settings?tab={tab if tab in SETTINGS_TABS else 'elmuth'}")

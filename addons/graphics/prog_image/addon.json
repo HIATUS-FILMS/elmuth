@@ -1,0 +1,85 @@
+{
+    "name": "prog_image",
+    "category": "graphics",
+    "version": "0.1.0",
+    "api": 2,
+    "entry": "addon.py",
+    "settings": [
+        {
+            "key": "round_minutes",
+            "label": "Rounding (minutes)",
+            "kind": "integer",
+            "min": 1,
+            "step": 1,
+            "default": 5
+        },
+        {
+            "key": "live_families",
+            "label": "Live families",
+            "kind": "list",
+            "help": "Comma separated, their lines are tagged as live"
+        },
+        {
+            "key": "day_names",
+            "label": "Day names",
+            "kind": "list",
+            "default": [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday"
+            ],
+            "help": "Comma separated, 7 names, Monday first"
+        },
+        {
+            "key": "month_names",
+            "label": "Month names",
+            "kind": "list",
+            "default": [
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December"
+            ],
+            "help": "Comma separated, 12 names, January first"
+        },
+        {
+            "key": "tag_words",
+            "label": "Tag words",
+            "kind": "list",
+            "default": [
+                "NEW",
+                "RERUN",
+                "LIVE"
+            ],
+            "help": "Comma separated, 3 words : new, rerun, live"
+        }
+    ],
+    "rules": [],
+    "python": [
+        {
+            "module": "PIL",
+            "pip": "pillow"
+        }
+    ],
+    "ui": {
+        "graphics_tab": {
+            "label": "Program",
+            "url": "/graphics/program"
+        }
+    },
+    "uses": {
+        "tools/webhooks": "publishing on Discord"
+    }
+}

@@ -1,0 +1,37 @@
+{
+    "name": "webhooks",
+    "category": "tools",
+    "version": "1.1.0",
+    "api": 1,
+    "entry": "addon.py",
+    "settings": [
+        {
+            "key": "endpoints",
+            "label": "Endpoints",
+            "kind": "rows",
+            "columns": [
+                {
+                    "key": "name",
+                    "label": "Name",
+                    "placeholder": "Main channel"
+                },
+                {
+                    "key": "type",
+                    "label": "Type",
+                    "options": [
+                        "discord",
+                        "generic"
+                    ]
+                },
+                {
+                    "key": "url",
+                    "label": "Address",
+                    "placeholder": "https://discord.com/api/webhooks/...",
+                    "grow": true
+                }
+            ],
+            "help": "Only public https addresses. A Discord webhook is made in the channel settings, Integrations."
+        }
+    ],
+    "rules": []
+}

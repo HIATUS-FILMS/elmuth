@@ -1,8 +1,11 @@
 import logging
 
+import addon_loader
+
 from bcolors import console_log
 from ffplayout import readconfig
 from media import init_db, media_agent
+from web.addon_install import addon_install_register
 from web.auth import auth_register, setup_status
 from web.dashboard import dashboard_register
 from web.epg import epg_register
@@ -20,6 +23,9 @@ def register_web_routes(app):
     graphics_routes_register(app)
     settings_register(app)
     epg_register(app)
+    addon_install_register(app)
+    addon_loader.register_addons(app)
+    app.jinja_env.globals["graphics_addon_tabs"] = addon_loader.graphics_tabs
 
 
 def run_webserver(app):

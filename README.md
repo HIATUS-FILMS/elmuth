@@ -88,3 +88,9 @@ elmuth uses the following third party libraries :
 - [x] Auto first & last aired (MAM)
 - [x] Auto first & last generated (Templates)
 - [x] Search field in "Graphics > Assets" part
+- [ ] Addon support **(Work in progress)**
+
+### Addons
+- [x] Custom schedule image generator
+- [x] Webhook integration
+- [x] Auto schedule image send with webhook

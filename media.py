@@ -6,6 +6,7 @@ import sqlite3
 import requests
 
 from bcolors import console_log
+from media_rules import STILL_DEFAULT_DURATION_MS, STILL_IMAGE_EXTENSIONS, length_to_ms
 from ffplayout import (
     ffheaders,
     readaddress,
@@ -316,3 +317,60 @@ def get_image_size(path_current, name, session=None):  # width and height of a p
     except Exception as e:
         console_log("ERROR", f"Image analyze error {name} : {e}")
     return 0, 0
+
+
+def load_medias(db_path="databases/medias.db"):  # reads the media table
+    medias = []
+    try:
+        with sqlite3.connect(db_path) as connect:
+            connect.row_factory = sqlite3.Row
+            table_columns = {
+                column["name"] for column in connect.execute("PRAGMA table_info(media)")
+            }
+
+            has_present = "present" in table_columns
+            has_duration = "duration" in table_columns
+            has_ad = "ad" in table_columns
+            has_episode = "episode" in table_columns
+            has_lastaired = "lastaired" in table_columns
+
+            for row in connect.execute("SELECT * FROM media"):
+                if has_present and row["present"] == 0:
+                    continue
+
+                duration_ms = 0
+                approximate = False
+                if has_duration and row["duration"]:
+                    duration_ms = int(round(float(row["duration"]) * 1000))
+                elif row["length"]:
+                    try:
+                        duration_ms = length_to_ms(row["length"])
+                        approximate = True
+                    except ValueError:
+                        duration_ms = 0
+
+                filename = row["filename"]
+                if duration_ms <= 0 and str(filename).lower().endswith(
+                    STILL_IMAGE_EXTENSIONS
+                ):
+                    duration_ms = STILL_DEFAULT_DURATION_MS
+                    approximate = False
+
+                medias.append(
+                    {
+                        "id": row["id"],
+                        "filename": filename,
+                        "filepath": row["filepath"] or "",
+                        "type": row["type"] or "",
+                        "fam": row["fam"] or "",
+                        "ad": bool(row["ad"]) if has_ad else False,
+                        "season": row["season"] or "",
+                        "episode": (row["episode"] or "") if has_episode else "",
+                        "lastaired": (row["lastaired"] if has_lastaired else "") or "",
+                        "duration_ms": duration_ms,
+                        "approximate": approximate,
+                    }
+                )
+    except Exception as e:
+        console_log("ERROR", f"Error reading the media database : {e}")
+    return medias

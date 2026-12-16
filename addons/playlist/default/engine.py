@@ -10,9 +10,9 @@
 import datetime
 import random
 import re
-import sqlite3
 
 from bcolors import console_log
+from media_rules import STILL_DEFAULT_DURATION_MS, STILL_IMAGE_EXTENSIONS
 
 DAY_MS = 86400000  # milliseconds in a day
 DAY_CODES = [
@@ -25,8 +25,6 @@ DAY_CODES = [
     "Su",
 ]  # same codes as the preferred days of the templates
 
-STILL_IMAGE_EXTENSIONS = (".png",)
-STILL_DEFAULT_DURATION_MS = 500  # 500ms base duration for still images, stretched via "out"
 
 default_config = {
     "filler_type": "Filler",
@@ -97,11 +95,6 @@ def ms_to_seconds(milliseconds):  # ffplayout wants seconds
     return round(milliseconds / 1000, 3)
 
 
-def length_to_ms(length_text):  # converts the MM:SS or HH:MM:SS length of the database to milliseconds
-    seconds = 0
-    for part in str(length_text).split(":"):
-        seconds = seconds * 60 + int(part)
-    return seconds * 1000
 
 
 def natural_sort_key(text):  # sorts episode2 before episode10
@@ -111,61 +104,6 @@ def natural_sort_key(text):  # sorts episode2 before episode10
     ]
 
 
-def load_medias(db_path="databases/medias.db"):  # reads the media table
-    medias = []
-    try:
-        with sqlite3.connect(db_path) as connect:
-            connect.row_factory = sqlite3.Row
-            table_columns = {
-                column["name"] for column in connect.execute("PRAGMA table_info(media)")
-            }
-
-            has_present = "present" in table_columns
-            has_duration = "duration" in table_columns
-            has_ad = "ad" in table_columns
-            has_episode = "episode" in table_columns
-            has_lastaired = "lastaired" in table_columns
-
-            for row in connect.execute("SELECT * FROM media"):
-                if has_present and row["present"] == 0:
-                    continue
-
-                duration_ms = 0
-                approximate = False
-                if has_duration and row["duration"]:
-                    duration_ms = int(round(float(row["duration"]) * 1000))
-                elif row["length"]:
-                    try:
-                        duration_ms = length_to_ms(row["length"])
-                        approximate = True
-                    except ValueError:
-                        duration_ms = 0
-
-                filename = row["filename"]
-                if duration_ms <= 0 and str(filename).lower().endswith(
-                    STILL_IMAGE_EXTENSIONS
-                ):
-                    duration_ms = STILL_DEFAULT_DURATION_MS
-                    approximate = False
-
-                medias.append(
-                    {
-                        "id": row["id"],
-                        "filename": filename,
-                        "filepath": row["filepath"] or "",
-                        "type": row["type"] or "",
-                        "fam": row["fam"] or "",
-                        "ad": bool(row["ad"]) if has_ad else False,
-                        "season": row["season"] or "",
-                        "episode": (row["episode"] or "") if has_episode else "",
-                        "lastaired": (row["lastaired"] if has_lastaired else "") or "",
-                        "duration_ms": duration_ms,
-                        "approximate": approximate,
-                    }
-                )
-    except Exception as e:
-        console_log("ERROR", f"Error reading the media database : {e}")
-    return medias
 
 
 def days_since_aired(media, selected_day):
@@ -953,6 +891,8 @@ def generate_playlist(template, selected_date, medias, config=None, options=None
 if __name__ == "__main__":
     import json
     import sys
+
+    from media import load_medias
 
     if len(sys.argv) < 3:
         sys.exit("usage : python engine.py template_key YYYY-MM-DD [--force]")
