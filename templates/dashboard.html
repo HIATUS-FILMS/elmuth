@@ -104,11 +104,41 @@
                 <div class="mt-4 space-y-2 bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4">
                     <div class="flex justify-center text-xs text-zinc-500">
                         <div class="flex gap-3 text-zinc-400">
-                            <button hx-get="/dashboard/prev" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer">⏮︎</button>
-                            <button hx-get="/dashboard/play" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer">⯈︎</button>
-                            <button hx-get="/dashboard/stop" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer">⏹︎</button>
-                            <button hx-get="/dashboard/next" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer">⏭︎</button>
+                            <button data-transport hx-get="/dashboard/prev" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-zinc-500">⏮︎</button>
+                            <button data-transport hx-get="/dashboard/play" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-zinc-500">⯈︎</button>
+                            <button data-transport hx-get="/dashboard/stop" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-zinc-500">⏹︎</button>
+                            <button data-transport hx-get="/dashboard/next" hx-swap="none" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-zinc-500">⏭︎</button>
+                            <button type="button" id="transport-lock" onclick="setTransportLock(this.dataset.locked !== 'true')" class="w-7 h-7 flex items-center justify-center rounded-lg border bg-transparent border-zinc-700/50 hover:bg-zinc-700 text-zinc-500 hover:text-zinc-300 transition cursor-pointer">
+                                <svg data-icon="locked" class="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
+                                    <path d="M0 0h24v24H0z" fill="none" />
+                                    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                                        <rect width="18" height="12" x="3" y="10" rx="2" />
+                                        <path d="M6 6a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4H6z" />
+                                    </g>
+                                </svg>
+                                <svg data-icon="unlocked" class="w-3.5 h-3.5 hidden" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24">
+                                    <path d="M0 0h24v24H0z" fill="none" />
+                                    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                                        <rect width="18" height="12" x="3" y="10" rx="2" />
+                                        <path d="M6 10V5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v1" />
+                                    </g>
+                                </svg>
+                            </button>
                         </div>
+                        <script>
+                            // the controls start locked, the padlock unlocks them, so a stray click cannot change the program on air
+                            function setTransportLock(locked) {
+                                document.querySelectorAll("[data-transport]").forEach((button) => (button.disabled = locked));
+                                const lock = document.getElementById("transport-lock");
+                                lock.dataset.locked = locked;
+                                lock.title = locked ? "Unlock the controls" : "Lock the controls";
+                                lock.querySelector("[data-icon=locked]").classList.toggle("hidden", !locked);
+                                lock.querySelector("[data-icon=unlocked]").classList.toggle("hidden", locked);
+                                lock.classList.toggle("border-amber-400/60", !locked);
+                                lock.classList.toggle("text-amber-300", !locked);
+                            }
+                            setTransportLock(true);
+                        </script>
                     </div>
                     <div>{% include "modules/progress.html" %}</div>
                     <div class="flex justify-between text-xs text-zinc-500">

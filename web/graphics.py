@@ -796,12 +796,26 @@ def watch_once():  # one check of the playout, shared by the logo, the compositi
     composition_apply(state)
 
 
+WATCH_ERROR = {"text": "", "time": 0.0}
+WATCH_ERROR_SECONDS = 60  # the same error is logged once a minute, not twice a second
+
+
+def log_watch_error(text):
+    if text == WATCH_ERROR["text"] and time.time() - WATCH_ERROR["time"] < WATCH_ERROR_SECONDS:
+        return
+    WATCH_ERROR.update(text=text, time=time.time())
+    console_log("ERROR", f"Playout watch : {text}")
+
+
 def logo_watch_loop():
+    from web.auth import setup_status
+
     while True:
         try:
-            watch_once()
+            if setup_status():  # nothing to watch before the first setup
+                watch_once()
         except Exception as e:
-            console_log("ERROR", f"Playout watch : {e}")
+            log_watch_error(str(e))
         time.sleep(LOGO_WATCH_INTERVAL)
 
 

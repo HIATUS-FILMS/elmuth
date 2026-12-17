@@ -1,0 +1,39 @@
+{% if error %}
+{{ error }}
+{% else %}
+<div id="ff-result" hx-swap-oob="innerHTML">
+    <p class="text-xs text-emerald-400">Connected to ffplayout{% if channels %}, {{ channels | length }} channel{{ 's' if channels | length != 1 }} found{% endif %}.</p>
+    <div id="ff-ok" class="flex flex-col gap-4">
+        {% if channels %}
+        <div>
+            <label class="block uppercase tracking-wide text-zinc-100 text-xs font-bold mb-2" for="channel_id">Channel</label>
+            <select id="channel_id" name="channel_id" class="py-2.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl p-1 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 placeholder:text-zinc-500 resize-none shadow-inner">
+                {% for channel in channels %}<option value="{{ channel.id }}" data-assets="{{ channel.assets }}">{{ channel.name or 'Channel' }} (ID {{ channel.id }})</option>{% endfor %}
+            </select>
+        </div>
+        {% else %}
+        <div>
+            <label class="block uppercase tracking-wide text-zinc-100 text-xs font-bold mb-2" for="channel_id">Channel ID</label>
+            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button>
+                <input id="channel_id" name="channel_id" type="number" min="1" step="1" value="1" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button>
+            </div>
+        </div>
+        {% endif %}
+        <div>
+            <label class="block uppercase tracking-wide text-zinc-100 text-xs font-bold mb-2" for="assets_dir">Assets folder</label>
+            <input class="py-2.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl p-1 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 placeholder:text-zinc-500 resize-none shadow-inner" id="assets_dir" name="assets_dir" type="text" value="{{ (channels[0].assets if channels else '') or default_assets }}">
+            <p class="text-gray-500 text-xs italic">The folder of ffplayout where the graphics of Elmuth are kept, on the machine of ffplayout.</p>
+        </div>
+        <div>
+            <label class="block uppercase tracking-wide text-zinc-100 text-xs font-bold mb-2" for="overlay_id">Overlay preset</label>
+            <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+                <button type="button" onclick="this.nextElementSibling.stepDown()" class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">−</button>
+                <input id="overlay_id" name="overlay_id" type="number" min="1" step="1" value="{{ default_overlay }}" class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                <button type="button" onclick="this.previousElementSibling.stepUp()" class="px-3 py-1.5 text-zinc-400 hover:text-white hover:bg-zinc-900 transition-colors text-xs select-none">+</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
