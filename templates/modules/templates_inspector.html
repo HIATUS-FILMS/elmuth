@@ -1,3 +1,4 @@
+{% from "modules/templates_media_select.html" import media_select %}
 <div id="templates-inspector-container"
      class="flex flex-col gap-4"
      {% if oob %}hx-swap-oob="true"{% endif %}>
@@ -34,6 +35,14 @@
                 <textarea name="description"
                           id="description"
                           class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner resize-none h-16">{{ data.description if data else '' }}</textarea>
+            </div>
+            <div class="flex flex-col gap-1">
+                <p class="block text-sm font-medium text-heading">Intro and outro of the blocks</p>
+                <div class="grid grid-cols-2 gap-2">
+                    {{ media_select("intro_media", "Intro", data.intro_media if data else '', intros) }}
+                    {{ media_select("outro_media", "Outro", data.outro_media if data else '', outros) }}
+                </div>
+                <p class="text-[10px] text-zinc-500">Played before and after each block. A block can choose its own, or none.</p>
             </div>
             <div>
                 <label for="tpl-first" class="block mb-1 text-xs font-medium text-heading">Valid from</label>

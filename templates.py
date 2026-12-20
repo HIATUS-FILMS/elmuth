@@ -111,6 +111,11 @@ def template_save_data(form_data, template_key):
         templates[template_key]["preferred_days"] = form_data.getlist("days")
         templates[template_key]["valid_from"] = form_data.get("first") or "N/A"
         templates[template_key]["valid_until"] = form_data.get("last") or "N/A"
+        for media_key in ("intro_media", "outro_media"):  # the default of the blocks of this template
+            if form_data.get(media_key):
+                templates[template_key][media_key] = form_data[media_key]
+            else:
+                templates[template_key].pop(media_key, None)
         template_mode = form_data.get("engine_mode", "")
         if template_mode in ENGINE_MODES:
             templates[template_key]["engine_mode"] = template_mode

@@ -580,9 +580,19 @@ def select_candidates(state, base_candidates, modes, block_options, block_label)
     return candidate_programs
 
 
+NO_MEDIA = "none"  # in a block : no intro or outro even if the template has one
+
+
+def block_choice(state, block, key):  # the media of the block, the one of the template when the block has none
+    value = block.get(key, "")
+    if value == NO_MEDIA:
+        return ""
+    return value or state["template_media"].get(key, "")
+
+
 def block_media(state, block, block_window, block_label):  # intro and outro of the block, dropped when they do not fit
-    intro_media = find_block_media(state, block.get("intro_media"), "intro", block_label)
-    outro_media = find_block_media(state, block.get("outro_media"), "outro", block_label)
+    intro_media = find_block_media(state, block_choice(state, block, "intro_media"), "intro", block_label)
+    outro_media = find_block_media(state, block_choice(state, block, "outro_media"), "outro", block_label)
     reserved_ms = sum(media["duration_ms"] for media in (intro_media, outro_media) if media)
     if reserved_ms >= block_window:
         engine_warn(state, block_label, "intro and outro are longer than the block, ignored")
@@ -783,6 +793,7 @@ def generate_playlist(template, selected_date, medias, config=None, options=None
         "used_filenames": set(),
         "approximate_filenames": set(),
         "no_filler_warned": False,
+        "template_media": {key: template.get(key, "") for key in ("intro_media", "outro_media")},
     }
 
     usable_medias = []

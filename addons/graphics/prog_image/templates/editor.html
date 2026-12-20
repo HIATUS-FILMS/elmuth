@@ -22,10 +22,12 @@
         <input type="hidden" name="opened" value="{{ opened }}">
         <section class="col-span-3 {{ panel }}">
             <div class="flex items-center gap-1.5 mb-3">
-            <div class="grid grid-cols-3 gap-1 p-1 flex-1 bg-zinc-950 border border-zinc-800 rounded-xl text-center text-xs font-medium">
-                <a href="/graphics?tab=comps" class="py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Compositions</a>
-                <a href="/graphics?tab=assets" class="py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Assets</a>
-                <span class="py-1.5 rounded-lg bg-zinc-800 text-white">Program</span>
+            <div class="flex gap-1 p-1 flex-1 bg-zinc-950 border border-zinc-800 rounded-xl text-center text-xs font-medium">
+                <a href="/graphics?tab=comps" class="flex-1 py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Compositions</a>
+                <a href="/graphics?tab=assets" class="flex-1 py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Assets</a>
+                {% for tab in addon_ui('graphics_tab') %}
+                <a href="{{ tab.url }}" class="flex-1 py-1.5 rounded-lg {% if tab.url == '/graphics/program' %}bg-zinc-800 text-white{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">{{ tab.label }}</a>
+                {% endfor %}
             </div>
             <button type="button" disabled title="Available on Compositions"
                     class="w-8 h-8 rounded-lg bg-zinc-900/40 border border-zinc-800/70 text-zinc-600 flex items-center justify-center shrink-0 cursor-not-allowed opacity-50">

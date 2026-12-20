@@ -1,0 +1,15 @@
+{
+    "name": "bugs",
+    "category": "graphics",
+    "version": "1.0.0",
+    "api": 2,
+    "entry": "addon.py",
+    "python": [{"module": "PIL", "pip": "pillow"}],
+    "ui": {
+        "graphics_tab": {"label": "Bugs", "url": "/graphics/bugs"}
+    },
+    "settings": [
+        {"key": "ignore_types", "label": "Types that keep the current bug", "kind": "list", "default": ["FILLER"], "help": "Comma separated. A jingle or a filler does not change the bug between two programs."}
+    ],
+    "rules": []
+}

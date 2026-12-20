@@ -4,6 +4,7 @@ import functools
 import os
 import threading
 import time
+import uuid
 
 import flask_login
 from flask import abort, render_template_string
@@ -147,6 +148,172 @@ class Host:
         from web.graphics import fetch_media, get_logo_status
 
         return fetch_media(get_logo_status().get("source", "")) or None
+
+    def fetch_file(
+        self, path
+    ):  # the bytes of a file of the channel storage ("00-assets/logo.png"), None when ffplayout does not give it
+        from media import fetch_media
+
+        return fetch_media(path) or None
+
+    def now_playing(
+        self,
+    ):  # the media on air : {"source", "title", "type", "family", "remaining"}, None when unknown
+        from media import get_media_row, media_name
+        from planifier import get_playout_state
+
+        state = get_playout_state()
+        if not state or not state.get("current"):
+            return None
+        filename = os.path.basename(state["current"])
+        row = get_media_row(filename)
+        return {
+            "source": state["current"],
+            "title": media_name(state["current"]) or os.path.splitext(filename)[0],
+            "type": row["type"] if row and row["type"] else "",
+            "family": row["fam"] if row and row["fam"] else "",
+            "remaining": state.get("remaining"),
+        }
+
+    def media_values(
+        self,
+    ):  # {"types": [...], "families": [...]} used in the media of Elmuth
+        from media import connect_db
+
+        connect = connect_db()
+        try:
+            rows = connect.execute("SELECT DISTINCT type, fam FROM media").fetchall()
+        finally:
+            connect.close()
+        return {
+            "types": sorted({row["type"] for row in rows if row["type"]}),
+            "families": sorted({row["fam"] for row in rows if row["fam"]}),
+        }
+
+    def get_logo(
+        self,
+    ):  # the file of the channel bug in the configuration of ffplayout, "" when there is none
+        from web.graphics import get_logo_status
+
+        return get_logo_status().get("source", "") or ""
+
+    def logo_layout(
+        self,
+    ):  # where the bug sits on the program : {"x", "y", "width", "opacity", "canvas": {"width", "height"}}
+        from web.graphics import (
+            DEFAULT_HEIGHT,
+            DEFAULT_WIDTH,
+            get_logo_config,
+            graphics_load,
+        )
+
+        canvas = graphics_load().get("canvas") or {
+            "width": DEFAULT_WIDTH,
+            "height": DEFAULT_HEIGHT,
+        }
+        config = get_logo_config(canvas["width"])
+        return {
+            "x": config["position_x"],
+            "y": config["position_y"],
+            "width": config["width"],
+            "opacity": config["opacity"],
+            "canvas": canvas,
+        }
+
+    def set_logo(
+        self, path
+    ):  # True when ffplayout takes another file as channel bug, no restart needed
+        import requests
+
+        from ffplayout import ffheaders, readaddress, readid
+        from web.graphics import get_playout_config, get_processing
+
+        config = get_playout_config()
+        if not config:
+            return False
+        processing = get_processing(config)
+        processing[
+            next(
+                (
+                    key
+                    for key in ("logo", "logo_path", "logo_image")
+                    if key in processing
+                ),
+                "logo",
+            )
+        ] = path
+        try:
+            response = requests.put(
+                f"{readaddress()}/api/playout/config/{readid()}?scope=logo",
+                headers=ffheaders(),
+                json=config,
+                timeout=10,
+            )
+        except requests.RequestException as e:
+            self.log("ERROR", f"the channel bug could not be changed : {e}")
+            return False
+        if response.status_code != 200:
+            self.log(
+                "ERROR",
+                f"ffplayout refused the channel bug {path} ({response.status_code})",
+            )
+        return response.status_code == 200
+
+    def upload_file(
+        self, folder, filename, content
+    ):  # True when ffplayout kept the file in a folder of its storage
+        import requests
+
+        from ffplayout import ffheaders, readaddress, readid
+
+        headers = {
+            key: value
+            for key, value in ffheaders().items()
+            if key.lower() != "content-type"
+        }
+        fields = {
+            "fileName": filename,
+            "start": "0",
+            "end": str(len(content)),
+            "size": str(len(content)),
+            "batch_id": uuid.uuid4().hex,
+        }
+        try:
+            response = requests.put(
+                f"{readaddress()}/api/file/{readid()}/upload",
+                params={"path": folder},
+                headers=headers,
+                data=fields,
+                files={"chunk": (filename, content)},
+                timeout=30,
+            )
+        except requests.RequestException as e:
+            self.log("ERROR", f"the upload of {filename} failed : {e}")
+            return False
+        if response.status_code not in (200, 201, 204):
+            self.log(
+                "ERROR",
+                f"ffplayout refused the upload of {filename} ({response.status_code})",
+            )
+        return response.status_code in (200, 201, 204)
+
+    def delete_file(
+        self, path
+    ):  # True when ffplayout removed the file, False when it could not
+        import requests
+
+        from ffplayout import ffheaders, readaddress, readid
+
+        try:
+            response = requests.post(
+                f"{readaddress()}/api/file/{readid()}/remove",
+                headers=ffheaders(),
+                json={"source": path, "recursive": False},
+                timeout=10,
+            )
+        except requests.RequestException:
+            return False
+        return response.status_code == 200
 
 
 def run_jobs(app):  # one pass over the jobs

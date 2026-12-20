@@ -1,3 +1,23 @@
+{% macro stepper(name, label, value, step="1", min="0", placeholder="") %}
+    <div class="min-w-0">
+        <label class="block mb-1 text-xs font-medium text-heading">{{ label }}</label>
+        <div class="flex items-center w-full bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-inner">
+            <button type="button"
+                    onclick="this.nextElementSibling.stepDown()"
+                    class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">−</button>
+            <input name="{{ name }}"
+                   value="{{ value }}"
+                   step="{{ step }}"
+                   min="{{ min }}"
+                   type="number"
+                   placeholder="{{ placeholder }}"
+                   class="w-full bg-transparent text-center text-xs text-zinc-300 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+            <button type="button"
+                    onclick="this.previousElementSibling.stepUp()"
+                    class="px-2 py-1.5 text-zinc-400 hover:text-white text-xs select-none cursor-pointer shrink-0">+</button>
+        </div>
+    </div>
+{% endmacro %}
 <div class="flex flex-col gap-3">
     <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
@@ -25,6 +45,8 @@
         {% set layer_opacity = layer.settings.opacity if layer.settings.opacity is defined and layer.settings.opacity is not none else 1 %}
         {% set layer_z = layer.settings.z_index if layer.settings.z_index is defined and layer.settings.z_index is not none else 1 %}
         {% set layer_source = layer.settings.source or 'no source' %}
+        {% set is_animated = (layer_source.rsplit('.', 1)[-1] | lower) in ['gif', 'avif', 'mov', 'mp4', 'm4v', 'mkv', 'webm', 'avi', 'ts'] %}
+        {% set layer_repeat = layer.settings.repeat if layer.settings.repeat is defined and layer.settings.repeat is not none else 1 %}
         {% set is_visible = layer.visible if layer.visible is defined else True %}
         <form id="layer-form-{{ layer.layer }}"
               hx-post="/graphics/action"
@@ -33,7 +55,6 @@
               class="bg-zinc-900 border {% if is_visible %}border-zinc-800/80{% else %}border-amber-900/50 opacity-75{% endif %} rounded-2xl p-4 flex flex-col gap-3 transition group [color-scheme:dark]">
             <input type="hidden" name="layer" value="{{ layer.layer }}">
             <input type="hidden" name="height" value="{{ layer_height }}">
-            <input type="hidden" name="z_index" value="{{ layer_z }}">
             <div class="flex items-start justify-between gap-2">
                 <div class="flex flex-col overflow-hidden">
                     <input name="name"
@@ -232,6 +253,48 @@
                     </div>
                 </div>
             </div>
+            <details class="group/timing">
+                <summary class="flex items-center justify-between cursor-pointer select-none text-xs font-medium text-heading">
+                    Timing and transitions
+                    <svg class="w-3 h-3 text-zinc-500 transition group-open/timing:rotate-180"
+                         xmlns="http://www.w3.org/2000/svg"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </summary>
+                <input type="hidden" name="timing" value="1">
+                <div class="grid grid-cols-2 gap-2 mt-3">
+                    {{ stepper("fade_in", "Fade in (s)", layer.settings.fade_in or 0, "0.1") }}
+                    {{ stepper("fade_out", "Fade out (s)", layer.settings.fade_out or 0, "0.1") }}
+                    {{ stepper("duration", "Duration (s)", layer.settings.duration or '', "0.5", "0", "until stopped") }}
+                    {{ stepper("pause", "Pause between (s)", layer.settings.pause or 0, "0.5") }}
+                    {{ stepper("repeat", "Repeat", '' if layer_repeat == 'forever' else layer_repeat, "1", "1", "1") }}
+                    {{ stepper("z_index", "Order (z-index)", layer_z, "1", "0") }}
+                    {% if is_animated %}
+                        {{ stepper("source_repeat", "Animation plays", '' if layer.settings.source_repeat in [none, 'forever'] else layer.settings.source_repeat, "1", "1", "forever") }}
+                        <div class="min-w-0">
+                            <label class="block mb-1 text-xs font-medium text-heading">Animation end</label>
+                            <select name="source_end"
+                                    class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
+                                <option value="hide" {% if layer.settings.source_end != 'hold_last' %}selected{% endif %}>Hide</option>
+                                <option value="hold_last" {% if layer.settings.source_end == 'hold_last' %}selected{% endif %}>Keep the last image</option>
+                            </select>
+                        </div>
+                    {% endif %}
+                </div>
+                <label class="flex items-center gap-2 mt-3 text-xs text-zinc-300 cursor-pointer">
+                    <input type="checkbox" name="repeat_forever" {% if layer_repeat == 'forever' %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+                    Repeat forever
+                </label>
+                <label class="flex items-center gap-2 mt-2 text-xs text-zinc-300 cursor-pointer">
+                    <input type="checkbox" name="high_quality" {% if layer.settings.high_quality is not defined or layer.settings.high_quality %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
+                    High quality scaling
+                </label>
+                <p class="mt-2 text-[10px] text-zinc-500">Fades apply right away. Duration, repeat and animation settings apply the next time the layer is taken. A repeat needs a duration.</p>
+            </details>
             <button type="submit"
                     hx-vals='{"action": "update"}'
                     class="flex bg-transparent border border-zinc-800/80 hover:bg-zinc-700 text-white text-xs font-medium py-2 px-4 rounded-lg w-full items-center justify-center transition cursor-pointer">

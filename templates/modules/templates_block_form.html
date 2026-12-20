@@ -6,6 +6,7 @@
 {% set policy = block.options.recent_policy if block else 'exclude_recent' %}
 {% set transition = block.options.transition_mode if block else 'smooth' %}
 {% set color = block.color if block else 'bg-rose-500' %}
+{% from "modules/templates_media_select.html" import media_select %}
 {% set intro_sel = block.intro_media if block else '' %}
 {% set outro_sel = block.outro_media if block else '' %}
 <div id="templates-block-form">
@@ -88,6 +89,10 @@
                            value="{{ block.time_end if block else next_time }}"
                            class="py-1.5 w-full bg-zinc-950 border border-zinc-800 rounded-xl px-2 text-xs text-zinc-300 focus:outline-none focus:border-zinc-600 shadow-inner">
                 </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                {{ media_select("intro_media", "Intro", intro_sel, intros, data.intro_media if data else '') }}
+                {{ media_select("outro_media", "Outro", outro_sel, outros, data.outro_media if data else '') }}
             </div>
             {% set order_now = 'series' if block and block.options.playback_mode == 'strict' else (block.options.playback_mode if block else 'shuffle') %}
             {% set keep_policy = block.options.recent_policy if block and block.options.playback_mode != 'strict' else 'exclude_recent' %}

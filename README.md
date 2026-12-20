@@ -76,8 +76,8 @@ elmuth uses the following third party libraries :
 - [x] Complete the settings page
 - [x] MAM search accept custom name
 - [x] Queue anchor on current media
-- [ ] Improving graphics customisation (Fades, duration...)
-- [ ] Block and media intro/outro
+- [x] Improving graphics customisation (Fades, duration...)
+- [x] Block and media intro/outro
 
 ### WebUI
 - [X] Rework buttons style
@@ -96,3 +96,4 @@ elmuth uses the following third party libraries :
 - [x] Custom schedule image generator
 - [x] Webhook integration
 - [x] Auto schedule image send with webhook
+- [x] Multiple channel bug support **(Work in progress)**

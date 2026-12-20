@@ -51,6 +51,42 @@ def parse_opacity(value, default=1.0):
         return default
 
 
+TIMING_LIMIT = 3600.0  # seconds
+SOURCE_ENDS = ("hide", "hold_last")
+
+
+def parse_seconds(value, default=0.0):  # a number of seconds, from 0 to one hour
+    try:
+        return min(TIMING_LIMIT, max(0.0, round(float(value), 2)))
+    except (ValueError, TypeError):
+        return default
+
+
+def read_timing(form):  # (settings, problem) of the timing and transition fields of a layer
+    duration = parse_seconds(form.get("duration", "")) or None  # empty means until it is stopped
+    if form.get("repeat_forever"):
+        repeat = "forever"
+    else:
+        repeat = max(1, parse_size(form.get("repeat", "")) or 1)
+    if repeat != 1 and duration is None:
+        return {}, "Repeat needs a duration, or the graphic stays until it is stopped"
+    source_repeat = parse_size(form.get("source_repeat", ""))
+    source_end = form.get("source_end", "hide")
+    return {
+        "fade_in": parse_seconds(form.get("fade_in", "")),
+        "fade_out": parse_seconds(form.get("fade_out", "")),
+        "duration": duration,
+        "pause": parse_seconds(form.get("pause", "")),
+        "repeat": repeat,
+        "source_repeat": max(1, source_repeat) if source_repeat else "forever",
+        "source_end": source_end if source_end in SOURCE_ENDS else "hide",
+        "high_quality": form.get("high_quality") == "on",
+    }, ""
+
+
+MEDIA_SIZES = {}  # sizes read by ffplayout, so a file is probed once
+
+
 def get_media_size(source):
     try:
         with sqlite3.connect("databases/medias.db") as conn:
@@ -64,7 +100,12 @@ def get_media_size(source):
                 return row[0], row[1]
     except Exception as e:
         console_log("ERROR", f"Error while reading media size : {e}")
-    return 0, 0
+    if source in MEDIA_SIZES:
+        return MEDIA_SIZES[source]
+    size = probe_media_size(source)  # a file that is not in the media database yet, a bug that was just added
+    if size[0] > 0:
+        MEDIA_SIZES[source] = size
+    return size
 
 
 def get_media_list(search=""):  # media of the database, matched on the file name or on the MAM name
@@ -956,6 +997,12 @@ def graphics_routes_graphics_page(app):
             layer_settings["position"] = [pos_x, pos_y]
             layer_settings["opacity"] = opacity
             layer_settings["z_index"] = z_index
+            if request.form.get("timing"):  # the timing fields are on the page
+                timing, problem = read_timing(request.form)
+                if problem:
+                    draft["error"] = problem
+                else:
+                    layer_settings.update(timing)
             old_width = layer_settings.get("width") or 0
             old_height = layer_settings.get("height") or 0
             if width_num is not None:
