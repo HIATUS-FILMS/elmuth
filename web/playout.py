@@ -214,7 +214,13 @@ def playout_routes_playout_page(app):
                             ),
                             200,
                         )
-                        resp.headers["HX-Trigger"] = json.dumps({"toast": "Upload failed"})
+                        resp.headers["HX-Trigger"] = json.dumps(
+                            {
+                                "toast": "Upload refused, the host permissions of ffplayout do not allow it"
+                                if r.status_code == 403
+                                else "Upload failed"
+                            }
+                        )
                         return resp
             except requests.RequestException as e:
                 console_log("ERROR", f"MAM upload error for {file_name}: {e}")

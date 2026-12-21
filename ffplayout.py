@@ -86,12 +86,31 @@ def ffheaders():
     }
 
 
+CURRENT_HINTS = {"playlist_date": "", "time": 0.0}  # what the last answer of ffplayout said about its playlist
+
+
 def getinfo_current_media():
     headers = ffheaders()
     url = readaddress() + "/api/control/" + readid() + "/media/current"
     getinfo = requests.get(url, headers=headers)
     if getinfo.status_code == 200:
-        return getinfo.json()
+        current = getinfo.json()
+        CURRENT_HINTS.update(playlist_date=str(current.get("playlist_date") or ""), time=time.time())
+        return current
+
+
+def known_playlist_date():  # the date of the playlist in use when the channel plays an infinite playlist, "" otherwise
+    if time.time() - CURRENT_HINTS["time"] > 10:
+        return ""
+    return CURRENT_HINTS["playlist_date"]
+
+
+def ignored_reason(result):  # why ffplayout did nothing for a command, "" when it did it
+    if isinstance(result, dict) and result.get("operation") == "ignored":
+        if result.get("reason") == "live_ingest_active":
+            return "a live input is on air"
+        return str(result.get("reason", "nothing done"))
+    return ""
 
 
 def getinfo_current_playlist():

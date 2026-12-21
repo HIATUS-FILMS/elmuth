@@ -117,7 +117,7 @@
                                 </select>
                             </label>
                             {% if types %}
-                            <div><p class="mb-1 text-[11px] font-medium text-heading">Types</p>
+                            <div><p class="mb-1 text-[11px] font-medium text-heading">Types <span class="font-normal text-zinc-500">(LIVE : a live input is on air)</span></p>
                                 <div class="flex flex-wrap gap-1">{% for value in types %}<label class="{{ chip }}"><input type="checkbox" name="r{{ k }}_types" value="{{ value }}" class="sr-only" {% if value in rule.types %}checked{% endif %}>{{ value }}</label>{% endfor %}</div>
                             </div>
                             {% endif %}

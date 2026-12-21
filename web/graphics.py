@@ -832,6 +832,8 @@ def watch_once():  # one check of the playout, shared by the logo, the compositi
     state = get_playout_state()
     if state is None:
         return  # ffplayout did not answer, nothing changes this time
+    if state.get("live"):
+        return  # a live input is on air, the clip of the playlist is not what the viewers see
     air_apply(state)
     logo_apply(state)
     composition_apply(state)

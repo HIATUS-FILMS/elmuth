@@ -36,10 +36,23 @@
     {% if not s.audio %}
         <p class="text-[10px] text-red-400">ffplayout did not answer, the audio settings are unavailable.</p>
     {% else %}
-    <label class="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
-        <input type="checkbox" name="loudness_on" {% if s.loudness_on %}checked{% endif %} class="w-3.5 h-3.5 rounded bg-zinc-950 border-zinc-800">
-        Loudness normalization
-    </label>
+    {% call module('Normalization applies to') %}
+        <div class="flex flex-wrap gap-2">
+            {% for role, label in s.scope_labels.items() %}
+                {{ pill('loudness_scope_role', role, label, role == s.scope_role) }}
+            {% endfor %}
+        </div>
+        <p class="text-[10px] text-zinc-500">Changing the source takes effect after a restart of the playout. The other settings apply during playout.</p>
+    {% endcall %}
+    {% if s.layout_available %}
+    {% call module('Program audio layout') %}
+        <div class="flex flex-wrap gap-2">
+            {% for role, label in s.layout_labels.items() %}
+                {{ pill('program_layout_role', role, label, role == s.layout_role) }}
+            {% endfor %}
+        </div>
+    {% endcall %}
+    {% endif %}
 
     {% call module('Standard') %}
         <div class="flex flex-wrap gap-2">

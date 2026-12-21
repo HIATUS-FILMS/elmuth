@@ -233,7 +233,7 @@ def editor(selected="", opened=""):
         layout=HOST.logo_layout(),
         playing=playing,
         decision=decision,
-        types=sorted(set(values["types"]) | used_types),
+        types=sorted(set(values["types"]) | {"LIVE"} | used_types),
         families=sorted(set(values["families"]) | used_families),
         opened=opened,
         describe=describe,
@@ -273,7 +273,7 @@ def keep_upload(
     bug_id = uuid.uuid4().hex[:8]
     filename = f"bug_{bug_id}{extension}"
     if not HOST.upload_file(folder, filename, content):
-        return None, "ffplayout did not take the file, see the logs"
+        return None, f"ffplayout did not take the file : {HOST.last_error}"
     os.makedirs(BUG_DIR, exist_ok=True)
     with open(os.path.join(BUG_DIR, filename), "wb") as local_file:
         local_file.write(content)
@@ -357,7 +357,7 @@ def register(
             (
                 f"{bug['name']} is on air"
                 if done
-                else "ffplayout refused the bug, see the logs"
+                else f"ffplayout refused the bug : {HOST.last_error}"
             ),
         )
 

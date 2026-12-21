@@ -25,6 +25,7 @@ class Host:
         self.dir = os.path.abspath(
             os.path.join(addon_loader.ADDONS_DIR, category, name)
         )
+        self.last_error = ""  # why ffplayout refused the last file or logo operation
         self.data_dir = os.path.join(
             self.dir, "data"
         )  # everything the addon keeps, kept out of git
@@ -149,6 +150,32 @@ class Host:
 
         return fetch_media(get_logo_status().get("source", "")) or None
 
+    def answered(
+        self, response, accepted=(200,)
+    ):  # True when ffplayout accepted, the reason is kept in last_error when it did not
+        if response.status_code in accepted:
+            self.last_error = ""
+        elif response.status_code == 403:
+            self.last_error = "the host permissions of ffplayout do not allow this"
+        else:
+            self.last_error = f"ffplayout answered {response.status_code}"
+        return response.status_code in accepted
+
+    def permissions(
+        self,
+    ):  # what the host configuration of ffplayout allows, {} when it does not say
+        import requests
+
+        from ffplayout import ffheaders, readaddress
+
+        try:
+            response = requests.get(
+                f"{readaddress()}/api/permissions", headers=ffheaders(), timeout=5
+            )
+            return response.json() if response.status_code == 200 else {}
+        except (requests.RequestException, ValueError):
+            return {}
+
     def fetch_file(
         self, path
     ):  # the bytes of a file of the channel storage ("00-assets/logo.png"), None when ffplayout does not give it
@@ -163,6 +190,17 @@ class Host:
         from planifier import get_playout_state
 
         state = get_playout_state()
+        if state and state.get(
+            "live"
+        ):  # a live input is on air, the clip of the playlist is only under it
+            return {
+                "source": "",
+                "title": "Live input",
+                "type": "LIVE",
+                "family": "",
+                "remaining": None,
+                "live": True,
+            }
         if not state or not state.get("current"):
             return None
         filename = os.path.basename(state["current"])
@@ -173,6 +211,7 @@ class Host:
             "type": row["type"] if row and row["type"] else "",
             "family": row["fam"] if row and row["fam"] else "",
             "remaining": state.get("remaining"),
+            "live": False,
         }
 
     def media_values(
@@ -257,7 +296,7 @@ class Host:
                 "ERROR",
                 f"ffplayout refused the channel bug {path} ({response.status_code})",
             )
-        return response.status_code == 200
+        return self.answered(response)
 
     def upload_file(
         self, folder, filename, content
@@ -295,7 +334,7 @@ class Host:
                 "ERROR",
                 f"ffplayout refused the upload of {filename} ({response.status_code})",
             )
-        return response.status_code in (200, 201, 204)
+        return self.answered(response, (200, 201, 204))
 
     def delete_file(
         self, path
@@ -313,7 +352,7 @@ class Host:
             )
         except requests.RequestException:
             return False
-        return response.status_code == 200
+        return self.answered(response)
 
 
 def run_jobs(app):  # one pass over the jobs

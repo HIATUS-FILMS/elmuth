@@ -19,6 +19,7 @@ from ffplayout import (
     getinfo_current_playlist,
     readaddress,
     readid,
+    ignored_reason,
     sendinfo_next,
     sendinfo_play,
     sendinfo_prev,
@@ -62,6 +63,8 @@ def dashboard_routes_dashboard_page(app):
                 file_path = media_data["media"]["source"]
                 file_name = os.path.splitext(os.path.basename(file_path))[0]
                 title = media_name(file_path) or file_name
+            if media_data.get("ingest"):
+                title = "Live input"
 
         return title
 
@@ -363,6 +366,9 @@ def dashboard_routes_dashboard_prev(app):
         result = sendinfo_prev()
         if result is None:
             return with_toast("", "ffplayout did not answer"), 204
+        reason = ignored_reason(result)
+        if reason:
+            return with_toast("", f"Ignored, {reason}"), 204
         return with_toast("", 'Previous item'), 204
 
     @app.route("/dashboard/play")  # action when play button clicked
@@ -387,6 +393,9 @@ def dashboard_routes_dashboard_prev(app):
         result = sendinfo_next()
         if result is None:
             return with_toast("", "ffplayout did not answer"), 204
+        reason = ignored_reason(result)
+        if reason:
+            return with_toast("", f"Ignored, {reason}"), 204
         return with_toast("", 'Next item'), 204
 
     @app.route("/dashboard/text", methods=["GET", "POST"])  # ffplayout message data

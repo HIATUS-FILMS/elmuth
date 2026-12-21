@@ -1,6 +1,8 @@
 # Audio settings of the playout, sent to ffplayout (PlayoutConfig.audio)
 
 
+import re
+
 import flask_login
 import requests
 from flask import request
@@ -31,6 +33,22 @@ PRESETS = {
         "loudness_true_peak_ceiling_dbtp": -1.0,
     },
 }
+
+# ffplayout names its values itself, so Elmuth works with roles and finds the real value by asking ffplayout
+ROLE_PATTERNS = {
+    "loudness_scope": {"off": r"^(none|off|disabled?)$", "all": r"^all", "live": r"live|ingest|input"},
+    "program_layout": {"mono": r"^mono", "stereo": r"^stereo", "5.1": r"5|surround"},
+}
+ROLE_FALLBACKS = {  # tried in this order when ffplayout does not list its values
+    "loudness_scope": {"off": ["none", "off", "disabled"], "all": ["all"], "live": ["live", "live_only", "ingest"]},
+    "program_layout": {"mono": ["mono"], "stereo": ["stereo"], "5.1": ["surround", "5.1", "surround_5_1", "surround51"]},
+}
+ROLE_LABELS = {
+    "loudness_scope": {"off": "Off", "all": "All sources", "live": "Live input only"},
+    "program_layout": {"mono": "Mono", "stereo": "Stereo", "5.1": "5.1"},
+}
+VARIANTS = {}  # the values ffplayout lists for a field, read once
+ACCEPTED = {}  # the value ffplayout took for a role, tried first next time
 
 # key, label, default shown to the user (None = not shown), step
 BASIC_FIELDS = [
@@ -143,6 +161,37 @@ def get_audio_config():  # the audio part of the playout config, None if ffplayo
     return None
 
 
+def role_of(field, value):  # "off", "all", "live" for the scope, "mono", "stereo", "5.1" for the layout, "" when unknown
+    for role, pattern in ROLE_PATTERNS[field].items():
+        if re.search(pattern, str(value).lower()):
+            return role
+    return ""
+
+
+def audio_url():
+    return f"{readaddress()}/api/playout/config/{readid()}/audio"
+
+
+def probe_variants(field):  # the values ffplayout accepts, read from its refusal of a value that does not exist, [] when it does not say
+    if field in VARIANTS:
+        return VARIANTS[field]
+    variants = []
+    try:
+        response = requests.patch(audio_url(), headers=ffheaders(), json={field: "__elmuth_probe__"}, timeout=5)
+        if response.status_code in (400, 422) and "expected" in response.text:
+            variants = re.findall(r"`([^`]+)`", response.text.split("expected", 1)[1])
+    except requests.RequestException:
+        return []
+    VARIANTS[field] = variants
+    return variants
+
+
+def candidates(field, role):  # the values to try for a role, the one that worked last time first
+    known = [value for value in probe_variants(field) if role_of(field, value) == role]
+    wanted = [ACCEPTED[(field, role)]] if (field, role) in ACCEPTED else []
+    return list(dict.fromkeys(wanted + known + ROLE_FALLBACKS[field][role]))
+
+
 def current_preset(audio):  # the preset whose target and true peak match the current values
     for key, preset in PRESETS.items():
         if key == "custom":
@@ -168,9 +217,17 @@ def audio_state():  # everything the audio card needs, the typed values are show
         "presets": PRESETS,
         "basic": BASIC_FIELDS,
         "advanced": ADVANCED_FIELDS,
-        "loudness_on": bool(audio) and audio.get("loudness_scope") != LOUDNESS_OFF,
+        "loudness_on": False,
         "loudness_off": LOUDNESS_OFF,
     }
+    if audio:
+        scope_role = "off" if audio.get("loudness_enable") is False else role_of("loudness_scope", audio.get("loudness_scope", ""))
+        state["scope_role"] = scope_role or "all"
+        state["loudness_on"] = state["scope_role"] != "off"
+        state["scope_labels"] = ROLE_LABELS["loudness_scope"]
+        state["layout_available"] = "program_layout" in audio  # older ffplayout versions have no layout
+        state["layout_role"] = role_of("program_layout", audio.get("program_layout", "")) or "stereo"
+        state["layout_labels"] = ROLE_LABELS["program_layout"]
     if audio:
         state["comp_preset"] = compressor_preset(audio)
         state["comp_presets"] = COMPRESSOR_PRESETS
@@ -209,11 +266,66 @@ def audio_read_form(form):  # (payload for ffplayout, errors), the chosen standa
     if compressor:
         payload.update(compressor["values"])
 
-    payload["loudness_scope"] = LOUDNESS_ON if form.get("loudness_on") == "on" else LOUDNESS_OFF
+    if form.get("loudness_scope_role") in ROLE_LABELS["loudness_scope"]:
+        payload["__scope_role"] = form["loudness_scope_role"]
+    if form.get("program_layout_role") in ROLE_LABELS["program_layout"]:
+        payload["__layout_role"] = form["program_layout_role"]
     return payload, errors
 
 
-def audio_apply(payload, restart=False):  # saves the audio part with the full config, returns the messages to show
+def patch_role(field, role, restart):  # (done, requires_restart, tried), the values are tried until ffplayout accepts one
+    tried = []
+    params = {"restart_if_running": "true"} if restart and field == "loudness_scope" else {}
+    for value in candidates(field, role):
+        tried.append(value)
+        try:
+            response = requests.patch(audio_url(), headers=ffheaders(), params=params, json={field: value}, timeout=15)
+        except requests.RequestException:
+            return False, False, tried
+        if response.status_code == 200:
+            ACCEPTED[(field, role)] = value
+            data = response.json() if response.content else {}
+            return True, bool(isinstance(data, dict) and data.get("requires_restart")), tried
+        if response.status_code not in (400, 422):
+            console_log("ERROR", f"Audio {field} refused ({response.status_code}) : {response.text}")
+            return False, False, tried
+    return False, False, tried
+
+
+def audio_apply(payload, restart=False):  # saves only the audio fields, they apply during playout, the messages are returned
+    scope_role = payload.pop("__scope_role", "")
+    layout_role = payload.pop("__layout_role", "")
+    try:
+        response = requests.patch(audio_url(), headers=ffheaders(), json=payload, timeout=15)
+    except requests.RequestException as e:
+        return [{"type": "error", "text": f"Audio not saved, ffplayout did not answer : {e}"}]
+    if response.status_code in (404, 405):  # an ffplayout that cannot update only the audio part
+        if scope_role:
+            payload["loudness_scope"] = LOUDNESS_OFF if scope_role == "off" else LOUDNESS_ON
+        return audio_apply_legacy(payload, restart)
+    if response.status_code not in (200, 201, 204):
+        console_log("ERROR", f"Audio settings refused ({response.status_code}) : {response.text}")
+        return [{"type": "error", "text": f"Audio not saved, refused by ffplayout ({response.status_code})"}]
+    data = response.json() if response.content else {}
+    needs_restart = bool(isinstance(data, dict) and data.get("requires_restart"))
+    current = get_audio_config() or {}
+    messages = []
+    for field, role in (("loudness_scope", scope_role), ("program_layout", layout_role)):
+        if not role or (field in current and role_of(field, current[field]) == role and (field != "loudness_scope" or role != "off" or current.get("loudness_enable") is False)):
+            continue
+        done, restart_needed, tried = patch_role(field, role, restart)
+        needs_restart = needs_restart or restart_needed
+        if not done:
+            label = ROLE_LABELS[field][role]
+            messages.append({"type": "error", "text": f"Audio : ffplayout did not accept {label} (tried {', '.join(tried)})"})
+    if needs_restart and not (restart and scope_role):
+        messages.append({"type": "warning", "text": "Audio saved, a restart of the playout is needed for the normalization source to apply"})
+    elif not messages:
+        messages.append({"type": "success", "text": "Audio saved, applied during playout"})
+    return messages
+
+
+def audio_apply_legacy(payload, restart=False):  # saves the audio part with the full config, for an ffplayout without the audio endpoint
     base = f"{readaddress()}/api/playout/config/{readid()}"
     try:
         read = requests.get(base, headers=ffheaders(), timeout=10)

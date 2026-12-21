@@ -8,7 +8,14 @@ import requests
 from flask import session
 
 from bcolors import console_log
-from ffplayout import ffheaders, getinfo_current_media, readaddress, readconfig, readid
+from ffplayout import (
+    ffheaders,
+    getinfo_current_media,
+    known_playlist_date,
+    readaddress,
+    readconfig,
+    readid,
+)
 from media import connect_db
 
 STORAGE_ROOT = "/var/lib/ffplayout/tv-media"
@@ -97,6 +104,9 @@ def get_playing_seconds():  # where "now" is on the clock of the playlist, which
 
 
 def get_playing_date():  # date of the playlist that is on air
+    infinite_date = known_playlist_date()  # an infinite playlist keeps its own date from a day to the next
+    if infinite_date:
+        return infinite_date
     now = datetime.datetime.now()
     seconds_now = now.hour * 3600 + now.minute * 60 + now.second
     if seconds_now < get_day_start_seconds():
@@ -213,6 +223,7 @@ def get_playout_state():  # media on air, seconds left on it and the next source
         "remaining": max(remaining, 0.0),
         "elapsed": float(current["elapsed"]),
         "next": next_source,
+        "live": bool(current.get("ingest")),  # a live input is on air, the clip is only what is under it
     }
 
 
