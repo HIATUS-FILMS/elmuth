@@ -9,7 +9,6 @@ import threading
 import time
 import uuid
 
-from flask import abort, request, send_file
 from PIL import Image
 
 HOST = None  # given by Elmuth in register(host)
@@ -225,8 +224,9 @@ def editor(selected="", opened=""):
     values = HOST.media_values()
     used_types = {value for rule in store["rules"] for value in rule["types"]}
     used_families = {value for rule in store["rules"] for value in rule["families"]}
-    return HOST.render(
+    return HOST.page(
         "editor.html",
+        section="graphics",
         store=store,
         current=current,
         chosen=chosen,
@@ -297,27 +297,27 @@ def register(
     HOST = host
 
     def selected():  # the bug shown on the canvas, kept from one action to the next
-        return request.form.get("selected", "")
+        return HOST.request.form.get("selected", "")
 
     @host.route("/graphics/bugs")
     def bugs_page():
-        return editor(request.args.get("bug", ""))
+        return editor(HOST.request.args.get("bug", ""))
 
     @host.route("/graphics/bugs/thumb/<bug_id>")
     def bugs_thumb(bug_id):
         bug = bug_by_id(load_store(), bug_id)
         content = bug_bytes(bug) if bug else None
         if not content:
-            abort(404)
+            HOST.abort(404)
         try:
             image = Image.open(io.BytesIO(content)).convert("RGBA")
         except Exception:
-            abort(404)
+            HOST.abort(404)
         image.thumbnail((240, 120))
         buffer = io.BytesIO()
         image.save(buffer, "PNG")
         buffer.seek(0)
-        return send_file(buffer, mimetype="image/png")
+        return HOST.send_bytes(buffer.getvalue(), mimetype="image/png")
 
     @host.route("/graphics/bugs/image/<bug_id>")
     def bugs_image(
@@ -326,16 +326,16 @@ def register(
         bug = bug_by_id(load_store(), bug_id)
         content = bug_bytes(bug) if bug else None
         if not content:
-            abort(404)
+            HOST.abort(404)
         extension = os.path.splitext(bug["path"])[1].lower()
         mimetype = {".gif": "image/gif", ".avif": "image/avif"}.get(
             extension, "image/png"
         )
-        return send_file(io.BytesIO(content), mimetype=mimetype)
+        return HOST.send_bytes(content, mimetype=mimetype)
 
     @host.route("/graphics/bugs/upload", methods=["POST"])
     def bugs_upload():
-        upload = request.files.get("bug_file")
+        upload = HOST.request.files.get("bug_file")
         if not upload or not upload.filename:
             return HOST.toast(editor(selected()), "No file")
         bug, problem = keep_upload(upload)
@@ -345,7 +345,7 @@ def register(
 
     @host.route("/graphics/bugs/use", methods=["POST"])
     def bugs_use():
-        bug = bug_by_id(load_store(), request.form.get("bug_id", ""))
+        bug = bug_by_id(load_store(), HOST.request.form.get("bug_id", ""))
         if bug is None:
             return HOST.toast(editor(selected()), "This bug does not exist")
         done = HOST.set_logo(bug["path"])
@@ -364,7 +364,7 @@ def register(
     @host.route("/graphics/bugs/default", methods=["POST"])
     def bugs_default():  # the bug used when no rule matches
         store = load_store()
-        bug = bug_by_id(store, request.form.get("bug_id", ""))
+        bug = bug_by_id(store, HOST.request.form.get("bug_id", ""))
         if bug is None:
             return HOST.toast(editor(selected()), "This bug does not exist")
         store["default"] = bug["id"]
@@ -375,7 +375,7 @@ def register(
     @host.route("/graphics/bugs/delete", methods=["POST"])
     def bugs_delete():
         store = load_store()
-        bug = bug_by_id(store, request.form.get("bug_id", ""))
+        bug = bug_by_id(store, HOST.request.form.get("bug_id", ""))
         if bug is None or bug.get("builtin"):
             return HOST.toast(
                 editor(selected()),
@@ -401,21 +401,23 @@ def register(
 
     @host.route("/graphics/bugs/save", methods=["POST"])
     def bugs_save():
-        rules, problem = read_rules(request.form)
+        rules, problem = read_rules(HOST.request.form)
         if problem:
             return HOST.toast(
-                editor(selected(), request.form.get("opened", "")), problem
+                editor(selected(), HOST.request.form.get("opened", "")), problem
             )
         store = load_store()
         store["rules"] = rules
-        store["auto"] = request.form.get("auto") == "on"
+        store["auto"] = HOST.request.form.get("auto") == "on"
         save_store(store)
         STATE["checked"] = 0.0  # the next check asks ffplayout again
-        return HOST.toast(editor(selected(), request.form.get("opened", "")), "Saved")
+        return HOST.toast(
+            editor(selected(), HOST.request.form.get("opened", "")), "Saved"
+        )
 
     @host.route("/graphics/bugs/rule/add", methods=["POST"])
     def bugs_rule_add():
-        rules, problem = read_rules(request.form)
+        rules, problem = read_rules(HOST.request.form)
         if problem:
             return HOST.toast(editor(selected()), problem)
         store = load_store()
@@ -429,22 +431,22 @@ def register(
 
     @host.route("/graphics/bugs/rule/delete", methods=["POST"])
     def bugs_rule_delete():
-        rules, problem = read_rules(request.form)
+        rules, problem = read_rules(HOST.request.form)
         if problem:
             return HOST.toast(editor(selected()), problem)
         store = load_store()
         store["rules"] = [
-            rule for rule in rules if rule["id"] != request.form.get("rule_id", "")
+            rule for rule in rules if rule["id"] != HOST.request.form.get("rule_id", "")
         ]
         save_store(store)
         return HOST.toast(editor(selected()), "Rule deleted")
 
     @host.route("/graphics/bugs/rule/up", methods=["POST"])
     def bugs_rule_up():  # the first rule that matches wins, so the order matters
-        rules, problem = read_rules(request.form)
+        rules, problem = read_rules(HOST.request.form)
         if problem:
             return HOST.toast(editor(selected()), problem)
-        rule_id = request.form.get("rule_id", "")
+        rule_id = HOST.request.form.get("rule_id", "")
         position = next(
             (number for number, rule in enumerate(rules) if rule["id"] == rule_id), 0
         )

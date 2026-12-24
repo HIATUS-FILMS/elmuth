@@ -1,15 +1,27 @@
 {
     "name": "confetti_demo",
     "category": "tools",
+    "runtime": "python",
     "version": "1.0.0",
     "api": 1,
     "entry": "addon.py",
     "enabled_by_default": false,
     "ui": {
-        "playout_tools": {"label": "Confetti", "url": "/addons/confetti_demo/button"}
+        "playout_tools": {
+            "label": "Confetti",
+            "url": "/addons/confetti_demo/button"
+        }
     },
     "settings": [
-        {"key": "pieces", "label": "Confetti pieces", "kind": "integer", "min": 20, "step": 10, "default": 160, "help": "Demo add-on : adds a button next to the tools of Playout that plays a confetti animation."}
+        {
+            "key": "pieces",
+            "label": "Confetti pieces",
+            "kind": "integer",
+            "min": 20,
+            "step": 10,
+            "default": 160,
+            "help": "Demo add-on : adds a button next to the tools of Playout that plays a confetti animation."
+        }
     ],
     "rules": []
 }

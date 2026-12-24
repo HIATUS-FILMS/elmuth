@@ -11,9 +11,7 @@ import threading
 import time
 import uuid
 
-from flask import abort, request, send_file
 from PIL import Image, ImageDraw, ImageFont
-from werkzeug.utils import secure_filename
 
 TAB_URL = "/graphics/program"
 
@@ -411,14 +409,24 @@ def read_logo(
         return None
 
 
+def safe_name(
+    filename,
+):  # a file name that cannot leave the folder, letters, digits, dot, dash and underscore
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(filename or "")).strip(
+        "._"
+    )
+
+
 def add_logo(upload):  # keeps an uploaded logo as PNG, returns its name or None
-    stem = os.path.splitext(secure_filename(upload.filename))[0] or "logo"
+    stem = os.path.splitext(safe_name(upload.filename))[0] or "logo"
     name, number = f"{stem}.png", 1
     while name in logo_names():
         number += 1
         name = f"{stem}_{number}.png"
     try:
-        Image.open(upload.stream).convert("RGBA").save(os.path.join(LOGO_DIR, name))
+        Image.open(io.BytesIO(upload.read())).convert("RGBA").save(
+            os.path.join(LOGO_DIR, name)
+        )
     except Exception as e:
         HOST.log("ERROR", f"file {upload.filename} refused : {e}")
         return None
@@ -567,14 +575,6 @@ def draw_cell(
             fill=style["text"],
             anchor="lm",
         )
-    elif height >= 13:  # a short line, only a small title
-        draw.text(
-            (x, top + height / 2),
-            fit(draw, row["title"], font(11, face), room),
-            font=font(11, face),
-            fill=style["text"],
-            anchor="lm",
-        )
 
 
 def render_range(
@@ -594,18 +594,7 @@ def render_range(
         )
         for date in dates
     ]
-    top, head, card_height, hour_height = 260, 70, 62, 68
-    used = [
-        row for _, rows in days for row in rows
-    ]  # the grid only covers the hours of the playlists, 4 at least
-    first_hour = int(min((row["start_s"] // 3600 for row in used), default=0))
-    last_hour = int(
-        max((-(-min(row["end_s"], 86400) // 3600) for row in used), default=24)
-    )
-    if last_hour - first_hour < 4:
-        last_hour = min(24, first_hour + 4)
-        first_hour = max(0, last_hour - 4)
-    grid_height = (last_hour - first_hour) * hour_height
+    top, head, card_height, grid_height = 260, 70, 62, 1500
     if look["layout"] == "grid":
         body = grid_height
     else:
@@ -661,11 +650,10 @@ def render_range(
             )
         for number, row in enumerate(rows):
             if look["layout"] == "grid":
-                scale = hour_height / 3600
-                y1 = y0 + (row["start_s"] - first_hour * 3600) * scale
-                y2 = (
-                    y0
-                    + (min(row["end_s"], last_hour * 3600) - first_hour * 3600) * scale
+                scale = grid_height / 86400
+                y1, y2 = (
+                    y0 + row["start_s"] * scale,
+                    y0 + min(row["end_s"], 86400) * scale,
                 )
                 box = (x, y1 + 2, x + column, y2 - 2)
             else:
@@ -890,8 +878,9 @@ def webhooks_endpoints():  # the names of the webhooks, empty when the addon is 
 def editor(date, opened=""):
     store = load_store()
     rows, families, types = edited_rows(date, store)
-    return HOST.render(
+    return HOST.page(
         "editor.html",
+        section="graphics",
         date=date,
         rows=rows,
         families=families,
@@ -924,21 +913,21 @@ def register(
 
     @host.route(TAB_URL)
     def prog_image_page():
-        return editor(read_date(request.args.get("date")))
+        return editor(read_date(HOST.request.args.get("date")))
 
     @host.route("/graphics/program/preview.png")
     def prog_image_preview():
-        date = read_date(request.args.get("date"))
+        date = read_date(HOST.request.args.get("date"))
         store = load_store()
         dates = range_dates(date, store["look"])
         buffer = io.BytesIO()
         image = render_dates(dates, store)
         image.save(buffer, "PNG")
         buffer.seek(0)
-        return send_file(
-            buffer,
+        return HOST.send_bytes(
+            buffer.getvalue(),
             mimetype="image/png",
-            as_attachment="download" in request.args,
+            as_attachment="download" in HOST.request.args,
             download_name=(
                 f"program_{dates[0]}.png"
                 if len(dates) == 1
@@ -948,19 +937,19 @@ def register(
 
     @host.route("/graphics/program/logo")
     def prog_image_logo():
-        logo = open_logo(request.args.get("name", ""))
+        logo = open_logo(HOST.request.args.get("name", ""))
         if logo is None:
-            abort(404)
+            HOST.abort(404)
         logo.thumbnail((120, 60))
         buffer = io.BytesIO()
         logo.save(buffer, "PNG")
         buffer.seek(0)
-        return send_file(buffer, mimetype="image/png")
+        return HOST.send_bytes(buffer.getvalue(), mimetype="image/png")
 
     @host.route("/graphics/program/logo/delete", methods=["POST"])
     def prog_image_logo_delete():
-        date = read_date(request.form.get("date"))
-        name = request.form.get("logo_name", "")
+        date = read_date(HOST.request.form.get("date"))
+        name = HOST.request.form.get("logo_name", "")
         if name not in logo_names():  # only a file of the list can be removed
             return HOST.toast(editor(date), "This logo does not exist")
         os.remove(os.path.join(LOGO_DIR, name))
@@ -972,7 +961,7 @@ def register(
 
     @host.route("/graphics/program/style/reset", methods=["POST"])
     def prog_image_style_reset():
-        date = read_date(request.form.get("date"))
+        date = read_date(HOST.request.form.get("date"))
         store = load_store()
         store["style"] = dict(DEFAULT_STYLE)
         save_store(store)
@@ -980,14 +969,14 @@ def register(
 
     @host.route("/graphics/program/style/preset/save", methods=["POST"])
     def prog_image_preset_save():
-        date = read_date(request.form.get("date"))
-        name = (request.form.get("preset_name") or "").strip()
+        date = read_date(HOST.request.form.get("date"))
+        name = (HOST.request.form.get("preset_name") or "").strip()
         if not name:
             return HOST.toast(editor(date), "Enter a preset name")
         store = load_store()
         current = dict(store["style"])
         for key in DEFAULT_STYLE:
-            color = request.form.get(f"color_{key}", "")
+            color = HOST.request.form.get(f"color_{key}", "")
             if re.fullmatch(r"#[0-9a-fA-F]{6}", color):
                 current[key] = color
         store["presets"][name] = current
@@ -997,8 +986,8 @@ def register(
 
     @host.route("/graphics/program/style/preset/apply", methods=["POST"])
     def prog_image_preset_apply():
-        date = read_date(request.form.get("date"))
-        name = request.form.get("preset_name", "")
+        date = read_date(HOST.request.form.get("date"))
+        name = HOST.request.form.get("preset_name", "")
         store = load_store()
         presets = all_presets(store)
         if name not in presets:
@@ -1009,9 +998,9 @@ def register(
 
     @host.route("/graphics/program/schedule/add", methods=["POST"])
     def prog_image_schedule_add():
-        date = read_date(request.form.get("date"))
+        date = read_date(HOST.request.form.get("date"))
         schedule = new_schedule()
-        save_schedule_list(read_schedules(request.form) + [schedule])
+        save_schedule_list(read_schedules(HOST.request.form) + [schedule])
         return HOST.toast(
             editor(date, schedule["id"]),
             "Schedule added, switched off until you enable it",
@@ -1019,17 +1008,17 @@ def register(
 
     @host.route("/graphics/program/schedule/delete", methods=["POST"])
     def prog_image_schedule_delete():
-        date = read_date(request.form.get("date"))
-        schedule_id = request.form.get("schedule_id", "")
-        schedules = read_schedules(request.form)
+        date = read_date(HOST.request.form.get("date"))
+        schedule_id = HOST.request.form.get("schedule_id", "")
+        schedules = read_schedules(HOST.request.form)
         save_schedule_list([s for s in schedules if s["id"] != schedule_id])
         return HOST.toast(editor(date), "Schedule deleted")
 
     @host.route("/graphics/program/schedule/send", methods=["POST"])
     def prog_image_schedule_send():  # sends it now, to test it, as if it ran today
-        date = read_date(request.form.get("date"))
-        schedule_id = request.form.get("schedule_id", "")
-        schedules = read_schedules(request.form)
+        date = read_date(HOST.request.form.get("date"))
+        schedule_id = HOST.request.form.get("schedule_id", "")
+        schedules = read_schedules(HOST.request.form)
         save_schedule_list(schedules)
         schedule = next((s for s in schedules if s["id"] == schedule_id), None)
         ok, message = (
@@ -1041,21 +1030,21 @@ def register(
 
     @host.route("/graphics/program/save", methods=["POST"])
     def prog_image_save():
-        date = read_date(request.form.get("date"))
+        date = read_date(HOST.request.form.get("date"))
         store = load_store()
         auto = {row["key"]: row for row in day_rows(date, store)[0]}
         edits = {}
         labels_before = dict(store["labels"])
-        for index in range(len(request.form)):
-            key = request.form.get(f"key_{index}")
+        for index in range(len(HOST.request.form)):
+            key = HOST.request.form.get(f"key_{index}")
             if key not in auto:
                 continue
-            tag = request.form.get(f"tag_{index}", "")
+            tag = HOST.request.form.get(f"tag_{index}", "")
             typed = {
-                "title": request.form.get(f"title_{index}", "").strip()
+                "title": HOST.request.form.get(f"title_{index}", "").strip()
                 or auto[key]["title"],
                 "tag": tag if tag in TAGS else "",
-                "shown": request.form.get(f"shown_{index}") == "on",
+                "shown": HOST.request.form.get(f"shown_{index}") == "on",
             }
             group = auto[key]["group"]
             if (
@@ -1073,42 +1062,42 @@ def register(
             if changed:
                 edits[key] = changed
         store["edits"][date] = edits
-        present = request.form.getlist("present")
+        present = HOST.request.form.getlist("present")
         store["group"] = [
             f for f in store["group"] if f not in present
-        ] + request.form.getlist("group")
-        present = request.form.getlist("present_type")
+        ] + HOST.request.form.getlist("group")
+        present = HOST.request.form.getlist("present_type")
         store["group_types"] = [
             t for t in store["group_types"] if t not in present
-        ] + request.form.getlist("group_type")
+        ] + HOST.request.form.getlist("group_type")
         for name in DEFAULT_STYLE:
-            color = request.form.get(f"color_{name}", "")
+            color = HOST.request.form.get(f"color_{name}", "")
             if re.fullmatch(r"#[0-9a-fA-F]{6}", color):
                 store["style"][name] = color
         look = store["look"]
-        if request.form.get("range_mode") in ("day", "days", "week"):
-            look["mode"] = request.form["range_mode"]
-        if request.form.get("layout") in ("grid", "cards"):
-            look["layout"] = request.form["layout"]
+        if HOST.request.form.get("range_mode") in ("day", "days", "week"):
+            look["mode"] = HOST.request.form["range_mode"]
+        if HOST.request.form.get("layout") in ("grid", "cards"):
+            look["layout"] = HOST.request.form["layout"]
         for name, low, high in (("days", 2, 7), ("radius", 0, 38), ("gap", 0, 40)):
             try:
                 look[name] = min(
-                    max(int(request.form.get(name, look[name])), low), high
+                    max(int(HOST.request.form.get(name, look[name])), low), high
                 )
             except ValueError:
                 pass
-        look["show_end"] = request.form.get("show_end") == "on"
-        look["show_tags"] = request.form.get("show_tags") == "on"
-        store["font"] = request.form.get("font", "")
-        choice = request.form.get("logo", "")
-        upload = request.files.get("new_logo")
+        look["show_end"] = HOST.request.form.get("show_end") == "on"
+        look["show_tags"] = HOST.request.form.get("show_tags") == "on"
+        store["font"] = HOST.request.form.get("font", "")
+        choice = HOST.request.form.get("logo", "")
+        upload = HOST.request.files.get("new_logo")
         added = add_logo(upload) if upload and upload.filename else ""
         store["logo"] = added or choice
         save_store(store)
-        if "opened" in request.form:  # the Publishing card was on the page
-            schedules = read_schedules(request.form)
+        if "opened" in HOST.request.form:  # the Publishing card was on the page
+            schedules = read_schedules(HOST.request.form)
             save_schedule_list(schedules)
         message = (
             "Saved, but the logo could not be read" if added is None else "Visual saved"
         )
-        return HOST.toast(editor(date, request.form.get("opened", "")), message)
+        return HOST.toast(editor(date, HOST.request.form.get("opened", "")), message)

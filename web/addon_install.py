@@ -3,6 +3,8 @@
 import json
 import os
 import re
+import shutil
+import stat
 import zipfile
 
 import flask_login
@@ -20,6 +22,10 @@ PAGE = """{% extends "base.html" %}{% block content %}
 <p class="font-medium">{{ title }}</p><p class="text-zinc-400 text-xs">{{ text }}</p>
 <a href="/settings" class="self-start border border-zinc-800/80 hover:bg-zinc-700 text-xs font-medium py-2 px-4 rounded-lg">Back to Settings</a>
 </div></div>{% endblock %}"""
+
+
+def folder_depth(name):  # 0 for a file at the top of the zip
+    return name.count("/")
 
 
 def read_zip(
@@ -42,8 +48,9 @@ def read_zip(
             raise ValueError(f"the manifest misses {key}")
     if manifest["category"] not in addon_loader.API_VERSIONS:
         raise ValueError(f"unknown category {manifest['category']}")
-    if not re.fullmatch(r"[a-z0-9_]{1,40}", manifest["name"]):
-        raise ValueError("the name must be 1 to 40 characters of a-z, 0-9 and _")
+    problems = addon_loader.validate_manifest(manifest)
+    if problems:
+        raise ValueError("the manifest is not valid : " + " ; ".join(problems))
     if prefix + manifest["entry"] not in archive.namelist():
         raise ValueError(f"the entry {manifest['entry']} is not in the zip")
     return prefix, manifest
@@ -51,7 +58,7 @@ def read_zip(
 
 def extract(
     archive, prefix, target
-):  # only the files under the prefix, nothing can leave the target folder
+):  # only the files under the prefix, every path is checked before one is written
     members = [
         info
         for info in archive.infolist()
@@ -64,11 +71,16 @@ def extract(
         or sum(info.file_size for info in members) > MAX_UNZIPPED_BYTES
     ):
         raise ValueError("the zip is too big")
+    if any(stat.S_ISLNK(info.external_attr >> 16) for info in members):
+        raise ValueError("the zip contains a symbolic link")
     root = os.path.abspath(target)
+    destinations = []
     for info in members:
         destination = os.path.abspath(os.path.join(root, info.filename[len(prefix) :]))
         if not destination.startswith(root + os.sep):
             raise ValueError(f"unsafe path {info.filename}")
+        destinations.append((info, destination))
+    for info, destination in destinations:
         os.makedirs(os.path.dirname(destination), exist_ok=True)
         with archive.open(info) as source, open(destination, "wb") as kept_file:
             kept_file.write(source.read())
@@ -92,6 +104,7 @@ def addon_install_register(app):
                 ),
                 400,
             )
+        target, created = "", False
         try:
             with zipfile.ZipFile(upload.stream) as archive:
                 prefix, manifest = read_zip(archive)
@@ -101,8 +114,11 @@ def addon_install_register(app):
                     raise ValueError(
                         f"{category}/{name} is already installed, delete its folder first to replace it"
                     )
+                created = True  # from here a failure removes what was written
                 extract(archive, prefix, target)
         except (ValueError, zipfile.BadZipFile, OSError) as e:
+            if created:  # nothing stays of an addon that was refused
+                shutil.rmtree(target, ignore_errors=True)
             console_log("ERROR", f"Addon install refused : {e}")
             return (
                 render_template_string(PAGE, title="Nothing installed", text=str(e)),

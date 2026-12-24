@@ -1,6 +1,7 @@
 # the API an addon receives instead of importing the core : everything an addon may use is here
 
 import functools
+import io
 import os
 import threading
 import time
@@ -75,6 +76,31 @@ class Host:
 
         return decorator
 
+    @property
+    def request(
+        self,
+    ):  # the request of the route : .method, .args, .form, .files (get, getlist, in), an upload has .filename and .read()
+        from flask import request
+
+        return request
+
+    def abort(self, status):  # ends the route with an HTTP status, 404 for example
+        from flask import abort
+
+        abort(status)
+
+    def send_bytes(
+        self, content, mimetype, download_name="", as_attachment=False
+    ):  # answers with a file : the bytes, the type and a name when it is downloaded
+        from flask import send_file
+
+        return send_file(
+            io.BytesIO(content),
+            mimetype=mimetype,
+            download_name=download_name or None,
+            as_attachment=as_attachment,
+        )
+
     def render(
         self, template, **context
     ):  # a template of the folder templates/ of the addon, it can extend base.html
@@ -82,6 +108,30 @@ class Host:
             os.path.join(self.dir, "templates", template), "r", encoding="utf-8"
         ) as template_file:
             return render_template_string(template_file.read(), **context)
+
+    def page(
+        self, template, section="", **context
+    ):  # a whole page of Elmuth around the template of the addon, which is only what goes inside
+        from flask import render_template, request
+
+        if (
+            section == "graphics"
+        ):  # the tabs of the Graphics page, the active one is the page being shown
+            tabs = [
+                {"label": "Compositions", "url": "/graphics?tab=comps"},
+                {"label": "Assets", "url": "/graphics?tab=assets"},
+            ]
+            tabs += [
+                {"label": item["label"], "url": item["url"]}
+                for item in addon_loader.ui_items("graphics_tab")
+            ]
+            for tab in tabs:
+                tab["active"] = tab["url"] == request.path
+            context["tabs"] = tabs
+        body = self.render(template, **context)
+        return render_template(
+            "addon_page.html", body=body, clocks=section == "graphics"
+        )
 
     def toast(self, html, message):  # the page with a message shown on top of it
         from toast import with_toast

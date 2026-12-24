@@ -1,21 +1,8 @@
-{% extends "base.html" %}
-{% block content %}
 {% set panel = "bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col h-full min-h-0" %}
 {% set card = "bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3" %}
 {% set heading = "text-xs font-semibold text-zinc-400 uppercase tracking-wider" %}
 {% set square = "w-7 h-7 flex items-center justify-center rounded-lg bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 text-white transition cursor-pointer" %}
-<div id="prog-editor" class="text-zinc-100 h-full flex flex-col font-sans">
-    {% include "modules/navbar.html" %}
-    <div class="gap-1 p-1 flex mb-1">
-        {% for id, label, color in [('time', 'Time', 'text-red-500 drop-shadow-red-500/50'), ('playlist-remaining', 'Remaining time (Playlist)', 'text-emerald-500 drop-shadow-emerald-500/50')] %}
-        <div class="w-1/2 bg-zinc-900/50 border border-zinc-800/80 rounded-2xl px-3 py-4 flex flex-col justify-center">
-            <p class="{{ heading }} mb-3">{{ label }}</p>
-            <div class="bg-black rounded-2xl flex-1 w-full justify-center px-1 py-1">
-                <p id="{{ id }}" style="font-family: 'Bitcount Single', sans-serif" class="text-center text-[26px] drop-shadow-xl {{ color }}">00:00:00:00</p>
-            </div>
-        </div>
-        {% endfor %}
-    </div>
+<div id="prog-editor" class="text-zinc-100 flex-1 min-h-0 flex flex-col font-sans">
     <form hx-post="/graphics/program/save" hx-encoding="multipart/form-data" hx-target="#prog-editor" hx-select="#prog-editor" hx-swap="outerHTML show:none"
           class="grid grid-cols-12 gap-4 p-1 flex-1 min-h-0 [color-scheme:dark]">
         <input type="hidden" name="date" value="{{ date }}">
@@ -23,11 +10,9 @@
         <section class="col-span-3 {{ panel }}">
             <div class="flex items-center gap-1.5 mb-3">
             <div class="flex gap-1 p-1 flex-1 bg-zinc-950 border border-zinc-800 rounded-xl text-center text-xs font-medium">
-                <a href="/graphics?tab=comps" class="flex-1 py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Compositions</a>
-                <a href="/graphics?tab=assets" class="flex-1 py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200">Assets</a>
-                {% for tab in addon_ui('graphics_tab') %}
-                <a href="{{ tab.url }}" class="flex-1 py-1.5 rounded-lg {% if tab.url == '/graphics/program' %}bg-zinc-800 text-white{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">{{ tab.label }}</a>
-                {% endfor %}
+                {% for tab in tabs %}
+                    <a href="{{ tab.url }}" class="flex-1 py-1.5 rounded-lg {% if tab.active %}bg-zinc-800 text-white{% else %}text-zinc-400 hover:text-zinc-200{% endif %}">{{ tab.label }}</a>
+                    {% endfor %}
             </div>
             <button type="button" disabled title="Available on Compositions"
                     class="w-8 h-8 rounded-lg bg-zinc-900/40 border border-zinc-800/70 text-zinc-600 flex items-center justify-center shrink-0 cursor-not-allowed opacity-50">
@@ -326,4 +311,3 @@
         </section>
     </form>
 </div>
-{% endblock %}
