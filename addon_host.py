@@ -17,6 +17,22 @@ JOBS = []  # the periodic jobs of the addons, run by one thread
 JOBS_STARTED = []
 
 
+def needs(
+    capability, neutral
+):  # the method answers with a neutral value (neutral() or None) when the driver lacks the capability
+    def decorator(method):
+        @functools.wraps(method)
+        def guarded(self, *args, **kwargs):
+            if capability not in addon_loader.driver_capabilities():
+                self.last_error = f"unsupported: {capability}"
+                return neutral() if neutral else None
+            return method(self, *args, **kwargs)
+
+        return guarded
+
+    return decorator
+
+
 class Host:
     def __init__(self, app, category, name):
         self.app = app
@@ -31,6 +47,12 @@ class Host:
             self.dir, "data"
         )  # everything the addon keeps, kept out of git
         os.makedirs(self.data_dir, exist_ok=True)
+
+    def capabilities(self):  # what the playout driver can do, sorted
+        return sorted(addon_loader.driver_capabilities())
+
+    def has(self, capability):  # True when the playout driver has it
+        return capability in addon_loader.driver_capabilities()
 
     def log(self, level, text):  # a line of the Elmuth logs, with the name of the addon
         console_log(level, f"{self.name} : {text}")
@@ -150,6 +172,7 @@ class Host:
             }
         )
 
+    @needs("playlist", list)
     def playlist(
         self, date
     ):  # the items of the playlist of a day ("YYYY-MM-DD"), [] when there is none
@@ -193,6 +216,7 @@ class Host:
             )
         return result
 
+    @needs("logo", None)
     def channel_logo(
         self,
     ):  # the bytes of the channel bug of ffplayout, None when there is none
@@ -211,6 +235,7 @@ class Host:
             self.last_error = f"ffplayout answered {response.status_code}"
         return response.status_code in accepted
 
+    @needs("storage", dict)
     def permissions(
         self,
     ):  # what the host configuration of ffplayout allows, {} when it does not say
@@ -226,6 +251,7 @@ class Host:
         except (requests.RequestException, ValueError):
             return {}
 
+    @needs("storage", None)
     def fetch_file(
         self, path
     ):  # the bytes of a file of the channel storage ("00-assets/logo.png"), None when ffplayout does not give it
@@ -233,6 +259,7 @@ class Host:
 
         return fetch_media(path) or None
 
+    @needs("playlist", None)
     def now_playing(
         self,
     ):  # the media on air : {"source", "title", "type", "family", "remaining"}, None when unknown
@@ -279,6 +306,7 @@ class Host:
             "families": sorted({row["fam"] for row in rows if row["fam"]}),
         }
 
+    @needs("logo", str)
     def get_logo(
         self,
     ):  # the file of the channel bug in the configuration of ffplayout, "" when there is none
@@ -286,6 +314,7 @@ class Host:
 
         return get_logo_status().get("source", "") or ""
 
+    @needs("logo", dict)
     def logo_layout(
         self,
     ):  # where the bug sits on the program : {"x", "y", "width", "opacity", "canvas": {"width", "height"}}
@@ -309,6 +338,7 @@ class Host:
             "canvas": canvas,
         }
 
+    @needs("logo", bool)
     def set_logo(
         self, path
     ):  # True when ffplayout takes another file as channel bug, no restart needed
@@ -348,6 +378,7 @@ class Host:
             )
         return self.answered(response)
 
+    @needs("storage", bool)
     def upload_file(
         self, folder, filename, content
     ):  # True when ffplayout kept the file in a folder of its storage
@@ -386,6 +417,7 @@ class Host:
             )
         return self.answered(response, (200, 201, 204))
 
+    @needs("storage", bool)
     def delete_file(
         self, path
     ):  # True when ffplayout removed the file, False when it could not

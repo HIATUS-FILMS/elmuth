@@ -5,6 +5,11 @@
     "version": "1.0.0",
     "api": 2,
     "entry": "addon.py",
+    "requires": [
+        "playlist",
+        "logo",
+        "storage"
+    ],
     "python": [
         {
             "module": "PIL",

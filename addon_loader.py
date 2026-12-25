@@ -13,6 +13,28 @@ ADDONS_DIR = "addons"
 DEFAULT_ADDON = "default"
 API_VERSIONS = {"playlist": 1, "tools": 1, "graphics": 2}  # graphics 2 : register(host)
 MANIFEST_KEYS = ("name", "category", "version", "api", "entry")
+# what a playout driver can do, an addon says what it needs in "requires"
+CAPABILITIES = {
+    "playlist": "reads the playlists and what is on air",
+    "storage": "reads, adds and removes files of the channel storage",
+    "logo": "has a channel bug that can be read and changed",
+    "graphics": "has manual graphic layers",
+    "text": "has a text overlay",
+    "audio": "has audio settings (volume, normalization, layout)",
+    "live": "takes live inputs",
+}
+DRIVER = {
+    "name": "ffplayout",
+    "capabilities": (
+        "playlist",
+        "storage",
+        "logo",
+        "graphics",
+        "text",
+        "audio",
+        "live",
+    ),
+}
 RUNTIMES = (
     "python",
 )  # what this Elmuth can run, a manifest without runtime is a python addon
@@ -42,6 +64,10 @@ CONTRACTS = {
 }
 
 
+def driver_capabilities():  # what the playout driver in use can do
+    return set(DRIVER["capabilities"])
+
+
 def validate_manifest(
     manifest,
 ):  # the problems of a manifest, [] when it is fine, the same rules for the folder and the zip
@@ -55,6 +81,11 @@ def validate_manifest(
         problems.append("the name must be 1 to 40 characters of a-z, 0-9 and _")
     if not isinstance(manifest.get("api"), int):
         problems.append("api must be a whole number")
+    for capability in manifest.get("requires", []):
+        if capability not in CAPABILITIES:
+            problems.append(
+                f"requires {capability} is not a capability ({', '.join(CAPABILITIES)})"
+            )
     for package in manifest.get("python", []):
         if not isinstance(package, dict) or not {"module", "pip"} <= set(package):
             problems.append('python needs {"module": ..., "pip": ...} entries')
@@ -286,6 +317,18 @@ def load_module(category, name):  # reads the manifest and runs the entry, once
                 f"the Python package {package['pip']} is missing, install it with : pip install {package['pip']}",
             )
             return None
+    lacking = [
+        capability
+        for capability in manifest.get("requires", [])
+        if capability not in driver_capabilities()
+    ]
+    if lacking:
+        ignore(
+            category,
+            name,
+            f"needs {', '.join(lacking)}, which the playout driver ({DRIVER['name']}) does not offer",
+        )
+        return None
     spec = importlib.util.spec_from_file_location(f"addon_{category}_{name}", path)
     module = importlib.util.module_from_spec(spec)
     try:
