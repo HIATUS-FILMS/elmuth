@@ -72,7 +72,7 @@ elmuth uses the following third party libraries :
 ## Roadmap (For v26.1)
 
 ### Improvements
-- [x] Fine tuning playlist generator **(Work in progress)**
+- [x] Fine tuning playlist generator
 - [x] Complete the settings page
 - [x] MAM search accept custom name
 - [x] Queue anchor on current media
@@ -90,10 +90,10 @@ elmuth uses the following third party libraries :
 - [x] Auto first & last aired (MAM)
 - [x] Auto first & last generated (Templates)
 - [x] Search field in "Graphics > Assets" part
-- [ ] Addon support **(Work in progress)**
+- [x] Addon support
 
 ### Addons
 - [x] Custom schedule image generator
 - [x] Webhook integration
 - [x] Auto schedule image send with webhook
-- [x] Multiple channel bug support **(Work in progress)**
+- [x] Multiple channel bug support
