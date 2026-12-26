@@ -24,9 +24,9 @@ Originally conceived for a French WebTV project, the project aims to follow a ro
 
 ## What is the current status of elmuth's development?
 
-The project is currently in the alpha stage. Some features work in our test environment but may be unstable on your machines. We are not liable for any incidents. Please back up your ffplayout installation, and if possible, do not use elmuth in a production environment.
+The project is no longer in alpha, as core features are now working reliably in our test environment. However, it should still be used with caution, as some bugs or unexpected behavior may occur on your machines. We are not liable for any incidents. Please continue to back up your ffplayout installation regularly, and test thoroughly before relying on elmuth in a critical production environment.
 
-Any help will be welcome once the project is a little further along. Since I’m not a professional developer, the first versions will be based on amateur Python 3.14, HTML, Tailwind, HTMX and Javascript code.
+Any help and feedback are welcome! Since I’m not a professional developer, the current versions are built with amateur Python 3.14, HTML, Tailwind, HTMX, and JavaScript code. In parallel, a complete rewrite in Go has been planned since version 26.0 to improve performance and stability in the long run.
 
 ## Is AI accepted in code ?
 
@@ -69,31 +69,7 @@ elmuth uses the following third party libraries :
   
 *Software license list by pip-licenses 5.5.5 (MIT License)*
 
-## Roadmap (For v26.1)
+## Roadmap (For v27.0)
 
-### Improvements
-- [x] Fine tuning playlist generator
-- [x] Complete the settings page
-- [x] MAM search accept custom name
-- [x] Queue anchor on current media
-- [x] Improving graphics customisation (Fades, duration...)
-- [x] Block and media intro/outro
-
-### WebUI
-- [X] Rework buttons style
-- [x] Adding more toast messages with interactions
-- [x] Template delete button on templates
-- [x] Custom media names displayed
-
-### Features to add
-- [x] Json playlist import
-- [x] Auto first & last aired (MAM)
-- [x] Auto first & last generated (Templates)
-- [x] Search field in "Graphics > Assets" part
-- [x] Addon support
-
-### Addons
-- [x] Custom schedule image generator
-- [x] Webhook integration
-- [x] Auto schedule image send with webhook
-- [x] Multiple channel bug support
+### Comming soon
+- [ ] Elmuth rewrite in Go **(Work in progress)**
