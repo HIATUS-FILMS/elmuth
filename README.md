@@ -2,7 +2,7 @@
 
 ![Banner](https://github.com/user-attachments/assets/669348c4-343f-4c6b-9d05-1588ef194b6d)
 
-<h2>Broadcast video production software and a media asset management for ffplayout</h2>
+### Broadcast video production software and a media asset management for ffplayout
 
 Elmuth aims to manage a television playout system capable of scheduling a broadcast lineup. It is designed to work with ffplayout.
 
@@ -36,7 +36,7 @@ If you need to use it to fix bugs or resolve an issue, we recommend using local 
 
 ## Install
 
-To install **elmuth** follow the instructions in the wiki :
+To install **elmuth** follow the instructions in the wiki:
 
 > [!CAUTION]
 > The nightly versions of elmuth may cause issues during installation and use. Please test the software in a controlled virtual environment. You are solely responsible for any bugs, crashes, or other issues that arise from using elmuth’s nightly versions on a production machine.
@@ -47,7 +47,7 @@ To install **elmuth** follow the instructions in the wiki :
 
 elmuth is distributed under the GNU General Public License GPLv3, see LICENSE file for details.
 
-elmuth uses the following third party libraries :
+elmuth uses the following third party libraries:
 
 * Tailwind CSS                   (MIT License)
 * Flask               3.1.3      (BSD-3-Clause)
@@ -71,5 +71,5 @@ elmuth uses the following third party libraries :
 
 ## Roadmap (For v27.0)
 
-### Comming soon
+### Coming soon
 - [ ] Elmuth rewrite in Go **(Work in progress)**
